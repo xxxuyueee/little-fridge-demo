@@ -6,6 +6,67 @@
 .wordmark-logo{width:29px;height:29px;object-fit:contain;border-radius:7px}.login-logo{width:90px;height:90px;object-fit:contain;border-radius:21px;margin-bottom:5px}
 [data-brand-logo][hidden],[data-brand-fallback][hidden]{display:none}
 #backup-dialog h3{font:18px var(--serif);margin-top:22px}#backup-dialog hr{border:0;border-top:1px solid var(--line);margin:24px 0}.backup-download{text-decoration:none;margin-top:12px}#backup-status{white-space:pre-wrap;margin:18px 0}
+
+/* Homecoming: scoped login layout, independent of the fridge view. */
+body.login-body{min-height:100svh;display:flex;align-items:center;justify-content:center;position:relative;isolation:isolate;overflow-x:hidden;padding:48px 32px;padding-top:max(48px,env(safe-area-inset-top));padding-bottom:max(40px,env(safe-area-inset-bottom));background:#f5f2e9;background-image:radial-gradient(ellipse at 12% 25%,#e3e9d66b,transparent 58%),radial-gradient(ellipse at 90% 90%,#efdfbd4d,transparent 54%);color:#304d42}
+.homecoming-light{position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(100deg,transparent 43%,#fff9e657 43.2%,#fffdf06b 45%,transparent 55%);opacity:.6}
+body.login-body .homecoming-main{width:min(960px,100%);max-width:none;display:grid;grid-template-columns:1fr 1fr;gap:85px;padding:0;margin:0;align-items:center}
+.homecoming-welcome{min-height:410px;display:flex;flex-direction:column;align-items:flex-start}
+.homecoming-wordmark{text-decoration:none;font:29px/1.3 var(--serif);letter-spacing:-1px;color:#304d42;display:inline-block;padding:4px 0}
+.homecoming-wordmark span{color:#b56d56}
+.homecoming-heading{margin:auto 0;padding:54px 0 42px}
+.homecoming-heading .eyebrow{color:#7c8d71;font-size:10px;letter-spacing:3.5px;margin:0 0 24px}
+.homecoming-heading h1{font:400 clamp(44px,5.5vw,63px)/1.28 var(--serif);letter-spacing:3px;margin:0 0 21px;color:#304d42}
+.homecoming-subtitle{font-size:14px;color:#788370;letter-spacing:1px;margin:0;line-height:1.9}
+.homecoming-caption{font:9px/1.6 ui-monospace,SFMono-Regular,monospace;letter-spacing:2.4px;margin:0;color:#929a84}
+.homecoming-panel{background:#fffdf49c;border:1px solid #dbe0ce;border-radius:22px;box-shadow:0 20px 70px #6177500b,0 1px 0 #fffdf4 inset;padding:43px 34px 27px;width:100%;min-width:0}
+.homecoming-form>label{display:block;font-size:12px;letter-spacing:2px;color:#607359;margin:0 0 12px}
+.homecoming-password{position:relative}
+.homecoming-password input{width:100%;min-height:58px;border:1px solid #ccd5bd;border-radius:10px;background:#fffef8;color:#304d42;padding:15px 76px 15px 17px;font-size:16px;line-height:1.5;letter-spacing:1px;box-shadow:0 2px 4px #62754a05 inset;transition:border-color .15s,box-shadow .15s;outline:none}
+.homecoming-password input:focus{border-color:#859f74;box-shadow:0 0 0 3px #8eaa751f}
+.homecoming-password input[aria-invalid="true"]{border-color:#b56d56;box-shadow:0 0 0 3px #b56d5614}
+.homecoming-password .homecoming-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);min-width:56px;min-height:44px;padding:8px;border:0;background:transparent;color:#748669;font-size:12px;border-radius:6px;letter-spacing:1px}
+.homecoming-password .homecoming-toggle:hover{background:#e9eedf66}
+.homecoming-form .homecoming-submit{width:100%;min-height:56px;margin-top:17px;padding:14px 19px;border:1px solid #3d5b48;border-radius:10px;background:#3d5b48;color:#fffdf4;justify-content:space-between;box-shadow:0 4px 8px #304d4210;transition:background .15s,transform .15s;letter-spacing:2px}
+.homecoming-form .homecoming-submit:hover:not(:disabled){background:#304d42;transform:translateY(-1px)}
+.homecoming-form .homecoming-submit:disabled{opacity:.75}
+.homecoming-form .homecoming-submit-label{font-size:15px;font-weight:500;line-height:1.5}
+.homecoming-form .homecoming-arrow{font-size:22px;font-weight:400;line-height:1}
+.homecoming-feedback{min-height:38px;margin-top:13px}
+.homecoming-feedback p{font-size:12px;line-height:1.7;margin:0;overflow-wrap:anywhere}
+.homecoming-feedback p:empty{display:none}
+.homecoming-feedback #login-status{color:#6d8462}
+.homecoming-feedback #login-error{color:#a35e48;background:#b56d560c;border-radius:6px;padding:8px 10px;border-left:2px solid #b56d56}
+.homecoming-dedication{padding-top:12px;text-align:center}
+.homecoming-rule{display:block;width:29px;height:1px;background:#d5c6aa;margin:0 auto 19px}
+.homecoming-dedication p{font:14px/2 var(--serif);letter-spacing:.5px;color:#8b795e;margin:0;text-wrap:balance}
+.homecoming-since{font:italic 12px/1.6 var(--serif);letter-spacing:.4px;color:#a4a68d;text-align:center;margin:28px 0 0}
+@media(max-width:720px){
+ body.login-body{padding:32px 26px;padding-top:max(32px,env(safe-area-inset-top));padding-bottom:max(26px,env(safe-area-inset-bottom));align-items:center}
+ body.login-body .homecoming-main{display:block;width:min(380px,100%)}
+ .homecoming-welcome{min-height:0}
+ .homecoming-wordmark{font-size:26px}
+ .homecoming-heading{margin:0;padding:57px 0 0}
+ .homecoming-heading .eyebrow{font-size:9px;margin-bottom:19px;letter-spacing:3px}
+ .homecoming-heading h1{font-size:47px;letter-spacing:2px;margin-bottom:16px}
+ .homecoming-subtitle{font-size:13px}
+ .homecoming-caption{display:none}
+ .homecoming-panel{border:0;box-shadow:none;background:transparent;border-radius:0;padding:35px 0 0}
+ .homecoming-dedication{padding-top:15px}
+ .homecoming-dedication p{font-size:14px}
+ .homecoming-since{margin-top:33px}
+ .homecoming-light{opacity:.35}
+}
+@media(max-height:650px) and (max-width:720px){
+ body.login-body{align-items:flex-start;padding-top:max(22px,env(safe-area-inset-top))}
+ .homecoming-heading{padding-top:28px}
+ .homecoming-heading .eyebrow{margin-bottom:12px}
+ .homecoming-heading h1{font-size:39px;margin-bottom:10px}
+ .homecoming-panel{padding-top:25px}
+ .homecoming-feedback{min-height:29px}
+ .homecoming-since{margin-top:21px}
+}
+@media(min-width:721px) and (max-width:920px){body.login-body .homecoming-main{gap:45px}.homecoming-panel{padding:35px 25px 25px}.homecoming-heading h1{font-size:47px}}
 </style></head><body>
 <header class="topbar"><a class="wordmark" href="#" aria-label="我们的小冰箱首页"><span>little fridge<span class="wordmark-dot">.</span></span></a><div class="header-right"><span id="connection" class="connection">在回家的路上…</span><button id="logout" class="quiet-button">出门一下 ↗</button></div></header>
 <main>
