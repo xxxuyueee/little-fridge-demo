@@ -67,3 +67,6 @@ body.login-body .homecoming-main{width:min(960px,100%);max-width:none;display:gr
  .homecoming-since{margin-top:21px}
 }
 @media(min-width:721px) and (max-width:920px){body.login-body .homecoming-main{gap:45px}.homecoming-panel{padding:35px 25px 25px}.homecoming-heading h1{font-size:47px}}
+
+/* Original green line-fridge mark, independent of the custom app icon PNG. */
+.homecoming-wordmark{display:inline-flex;align-items:center;gap:12px}.homecoming-fridge-mark{width:27px;height:35px;flex-shrink:0;fill:none;stroke:#3d5b48;stroke-width:1.5}.homecoming-wordmark .homecoming-name{color:#304d42}.homecoming-name>span{color:#b56d56}
