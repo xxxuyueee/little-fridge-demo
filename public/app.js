@@ -17,7 +17,7 @@ async function request(path,body){
  const data=await response.json();if(!response.ok)throw new Error(data.error||'没存上，再试一次。');return data;
 }
 async function refresh(force=false){
- try{const next=await request('/api/state');$('connection').textContent=next.demo?(next.preview?'本地体验版 · 随便玩':'到家了 · 体验冰箱'):'到家了 · 我们的冰箱';$('demo-banner').hidden=!next.demo;$('logout').hidden=!!next.preview;
+ try{const next=await request('/api/state');$('connection').textContent=next.demo?(next.preview?'本地体验版 · 随便玩':'到家了 · 体验冰箱'):'到家了 · 我们的冰箱';$('demo-banner').hidden=!next.demo;$('logout').hidden=!!next.preview;if($('backup-open'))$('backup-open').hidden=!!next.preview;
  if(next.demo)$('demo-banner').textContent=next.preview?'你正在看本地体验版 · 不连正式冰箱，刷新会重置，随便玩。':'这是一台共享的体验冰箱 · 改动会同步，服务重启后恢复示例。别放重要的东西。';
  if(!drag&&(force||next.revision!==state.revision)){state=next;render();}}
  catch(error){$('connection').textContent='暂时断了，等一下';if(force)toast(error.message);}
@@ -148,3 +148,5 @@ $('logout').onclick=async()=>{try{await request('/api/logout',{});location.assig
 $('interior').inert=true;
 await refresh(true);setInterval(()=>{if(!document.hidden&&!drag)refresh();},4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+
+document.addEventListener('fridge:restored',()=>refresh(true));

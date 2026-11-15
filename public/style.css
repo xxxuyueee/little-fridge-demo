@@ -5,3 +5,4 @@
 /* The selected original icon is shown without redrawing or cropping it. */
 .wordmark-logo{width:29px;height:29px;object-fit:contain;border-radius:7px}.login-logo{width:90px;height:90px;object-fit:contain;border-radius:21px;margin-bottom:5px}
 [data-brand-logo][hidden],[data-brand-fallback][hidden]{display:none}
+#backup-dialog h3{font:18px var(--serif);margin-top:22px}#backup-dialog hr{border:0;border-top:1px solid var(--line);margin:24px 0}.backup-download{text-decoration:none;margin-top:12px}#backup-status{white-space:pre-wrap;margin:18px 0}

@@ -27,7 +27,7 @@ Render 新建独立 **Node Web Service**，连接这个冰箱仓库：
 
 不用填公网 URL，Render 自动提供 `RENDER_EXTERNAL_URL`。使用自定义域名时，额外设置 `FRIDGE_PUBLIC_ORIGIN=https://你的域名`。
 
-仓库里的 `render.yaml` 也是同样的免费 demo 配置，不含磁盘。它只供选择 Blueprint 方式时参考；本次没有代你创建服务。
+仓库里的 `render-demo.yaml` 也是同样的免费 demo 配置，不含磁盘。它只供选择 Blueprint 方式时参考；本次没有代你创建服务。
 
 ## 网页和 TypingMind
 

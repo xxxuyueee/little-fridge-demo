@@ -56,19 +56,63 @@ export function initialState(demo = false) {
   }
   return state;
 }
-function validateState(state) {
-  if (state?.version !== 1 || !Array.isArray(state.foods) || !Array.isArray(state.magnets) || !Array.isArray(state.events) || !Number.isInteger(state.revision)) throw new Error('冰箱状态文件格式不正确，已停止启动以保护数据');
-  return state;
+export function validateState(value) {
+  const invalid=message=>{throw new Error(`冰箱备份格式不正确：${message}。文件已保留，请勿覆盖原数据。`);};
+  const object=(entry,label)=>{if(!entry||typeof entry!=='object'||Array.isArray(entry))invalid(label);return entry;};
+  const string=(entry,label,max,required=false)=>{if(typeof entry!=='string'||entry.length>max||(required&&!entry.trim()))invalid(label);return entry;};
+  const id=(entry,label)=>{if(typeof entry!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(entry))invalid(label);return entry;};
+  const finite=(entry,label,min,max)=>{if(typeof entry!=='number'||!Number.isFinite(entry)||entry<min||entry>max)invalid(label);return entry;};
+  const iso=(entry,label)=>{if(typeof entry!=='string'||entry.length>64||!Number.isFinite(Date.parse(entry)))invalid(label);return entry;};
+  const oneOf=(entry,values,label)=>{if(!values.includes(entry))invalid(label);return entry;};
+  const array=(entry,label,max)=>{if(!Array.isArray(entry)||entry.length>max)invalid(label);return entry;};
+  const unique=(rows,label)=>{if(new Set(rows.map(row=>row.id)).size!==rows.length)invalid(label+'有重复ID');return rows;};
+  object(value,'状态');
+  if(value.version!==1)invalid('不支持的数据版本');
+  if(!Number.isSafeInteger(value.revision)||value.revision<0)invalid('版本号');
+  const foods=unique(array(value.foods,'食物列表',100).map(raw=>{
+    const f=object(raw,'食物');
+    const quantity=finite(f.quantity,'食物数量',Number.MIN_VALUE,1000000);
+    let expiresOn=null;
+    if(f.expiresOn!==null){try{expiresOn=date(f.expiresOn);if(expiresOn===null)invalid('食物日期');}catch{invalid('食物日期');}}
+    return {id:id(f.id,'食物ID'),name:string(f.name,'食物名',60,true),quantity,unit:string(f.unit,'单位',12,true),zone:oneOf(f.zone,Object.keys(ZONES),'食物位置'),kind:oneOf(f.kind,['real','imagined'],'食物类型'),icon:oneOf(f.icon,FOOD_ICONS,'食物图案'),expiresOn,note:string(f.note,'食物留言',240)};
+  }),'食物');
+  const magnets=unique(array(value.magnets,'冰箱贴列表',40).map(raw=>{
+    const m=object(raw,'冰箱贴');
+    return {id:id(m.id,'冰箱贴ID'),label:string(m.label,'冰箱贴名字',40,true),text:string(m.text,'冰箱贴留言',160),style:oneOf(m.style,MAGNET_STYLES,'冰箱贴样式'),x:finite(m.x,'横向位置',.12,.88),y:finite(m.y,'纵向位置',.12,.88),rotation:finite(m.rotation,'角度',-25,25)};
+  }),'冰箱贴');
+  const events=unique(array(value.events,'日记列表',100).map(raw=>{
+    const e=object(raw,'日记');return {id:id(e.id,'日记ID'),at:iso(e.at,'日记日期'),actor:oneOf(e.actor,['human','agent','system'],'操作者'),text:string(e.text,'日记文字',1024,true)};
+  }),'日记');
+  return {version:1,revision:value.revision,updatedAt:iso(value.updatedAt,'更新时间'),foods,magnets,events};
 }
 export async function createStore({directory, demo = false} = {}) {
   let state;
+  let saved=false;
   const file = directory && join(directory,'fridge.json');
   if (directory) {
     await mkdir(directory,{recursive:true,mode:0o700});
-    try { state = validateState(JSON.parse(await readFile(file,'utf8'))); }
+    try { state = validateState(JSON.parse(await readFile(file,'utf8'))); saved=true; }
     catch (error) { if (error.code !== 'ENOENT') throw error; state = initialState(); }
   } else state = initialState(demo);
   let queue = Promise.resolve();
+  const canRestore=()=>!!file&&!saved&&state.revision===0&&!state.foods.length&&!state.magnets.length&&!state.events.length;
+  async function persist(next) {
+    if(!file)return;
+    const temporary=`${file}.${randomUUID()}.tmp`;
+    await writeFile(temporary,JSON.stringify(next,null,2),{mode:0o600});
+    await rename(temporary,file);
+  }
+  async function restore(snapshot,expectedRevision) {
+    const imported=validateState(snapshot);
+    const task=queue.then(async()=>{
+      if(!canRestore())throw Object.assign(new Error('只能导入到全新的空存储，现有内容不会被覆盖。'),{status:409});
+      if(expectedRevision!==state.revision)throw Object.assign(new Error('冰箱状态已经改变，请重新检查后再导入。'),{status:409});
+      await persist(imported);
+      state=imported;saved=true;
+      return clone(state);
+    });
+    queue=task.then(()=>{},()=>{});return task;
+  }
   const summary = s => `冰箱里有 ${s.foods.length} 样东西，门上有 ${s.magnets.length} 个冰箱贴。`;
   function inspect(area = 'all') {
     choice(area,['all','inside','outside'],'查看区域');
@@ -114,11 +158,11 @@ export async function createStore({directory, demo = false} = {}) {
       }
       next.revision++; next.updatedAt=new Date().toISOString();
       next.events.push({id:randomUUID(),at:next.updatedAt,actor:actor==='human'?'human':'agent',text:message});next.events=next.events.slice(-100);
-      if(file) {const temporary=`${file}.${randomUUID()}.tmp`;await writeFile(temporary,JSON.stringify(next,null,2),{mode:0o600});await rename(temporary,file);}
-      state=next;
+      await persist(next);
+      state=next;if(file)saved=true;
       return {ok:true,revision:state.revision,message,item:clone(item),summary:summary(state)};
     });
     queue=task.then(()=>{},()=>{});return task;
   }
-  return {inspect,perform,snapshot:()=>clone(state)};
+  return {inspect,perform,snapshot:()=>clone(state),persistent:!!file,canRestore,restore,exportState:async()=>{await queue;return clone(state);}};
 }
