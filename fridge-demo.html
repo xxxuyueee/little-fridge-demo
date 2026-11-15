@@ -7,7 +7,7 @@
 [data-brand-logo][hidden],[data-brand-fallback][hidden]{display:none}
 #backup-dialog h3{font:18px var(--serif);margin-top:22px}#backup-dialog hr{border:0;border-top:1px solid var(--line);margin:24px 0}.backup-download{text-decoration:none;margin-top:12px}#backup-status{white-space:pre-wrap;margin:18px 0}
 </style></head><body>
-<header class="topbar"><a class="wordmark" href="#" aria-label="我们的小冰箱首页"><svg data-brand-fallback viewBox="0 0 24 30" aria-hidden="true"><rect x="3" y="1" width="18" height="27" rx="5"/><path d="M3 11h18M7 6v2m0 8v5"/></svg><span>little fridge<span class="wordmark-dot">.</span></span></a><div class="header-right"><span id="connection" class="connection">在回家的路上…</span><button id="logout" class="quiet-button">出门一下 ↗</button></div></header>
+<header class="topbar"><a class="wordmark" href="#" aria-label="我们的小冰箱首页"><span>little fridge<span class="wordmark-dot">.</span></span></a><div class="header-right"><span id="connection" class="connection">在回家的路上…</span><button id="logout" class="quiet-button">出门一下 ↗</button></div></header>
 <main>
 <section class="intro"><div><p class="eyebrow">FOR THE DAYS WE KEEP</p><h1>打开门，<span>都给你留着呢。</span></h1><p class="intro-copy">门外贴着想说的话，门里放着给你留的。<br class="mobile-break">我们的冰箱，随时来。</p></div><div class="intro-mark"><span class="doodle-flower">✳</span><span>since day one</span></div></section>
 <div id="demo-banner" class="demo-banner" hidden>你正在看本地体验版 · 不连正式冰箱，刷新会重置，随便玩。</div>
@@ -225,11 +225,6 @@ function magnetIcon(style){
  return `<svg viewBox="0 0 120 120" aria-hidden="true">${content[style]||content.flower}</svg>`;
 }
 
-// Reveal the chosen original PNG only once it has been uploaded and loaded.
-for(const image of document.querySelectorAll('[data-brand-logo]')) {
-  image.addEventListener('load',()=>{image.hidden=false;const fallback=image.parentElement.querySelector('[data-brand-fallback]');if(fallback)fallback.hidden=true;},{once:true});
-  image.src=image.dataset.src;
-}
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ZONES={freezer:'小冷冻',top:'上层',middle:'下层',drawer:'抽屉',door:'门架'};
