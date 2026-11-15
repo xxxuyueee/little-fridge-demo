@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: little-fridge-demo
+    runtime: node
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: FRIDGE_MODE
+        value: demo
+      - key: FRIDGE_MCP_SECRET
+        generateValue: true
+      - key: FRIDGE_WEB_PASSWORD
+        generateValue: true

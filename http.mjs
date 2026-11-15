@@ -1,0 +1,94 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
+const hash = value => createHash('sha256').update(value).digest();
+const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
+const assets = {'/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
+export function configuration(env=process.env) {
+  const config={secret:env.FRIDGE_MCP_SECRET||'',password:env.FRIDGE_WEB_PASSWORD||'',origin:env.FRIDGE_PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL||'',mode:env.FRIDGE_MODE||'persistent'};
+  if(!['persistent','demo'].includes(config.mode))throw new Error('FRIDGE_MODE 只能是 persistent 或 demo');
+  if(config.secret.length<32||config.password.length<20||config.secret===config.password) throw new Error('请配置独立的 FRIDGE_MCP_SECRET（至少32字符）和 FRIDGE_WEB_PASSWORD（至少20字符）');
+  const url=new URL(config.origin);
+  if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !['','/'].includes(url.pathname))throw new Error('FRIDGE_PUBLIC_ORIGIN 必须是 HTTPS 公网地址');
+  config.origin=url.origin;return config;
+}
+export function createFridgeServer({store,config,demo=false,demoData=false}) {
+  if(!demo && !config)throw new Error('Missing access configuration');
+  const cookieKey=demo?randomBytes(32).toString('hex'):createHash('sha256').update(`fridge-session:${config.password}`).digest('hex');
+  const sign=body=>createHmac('sha256',cookieKey).update(body).digest('base64url');
+  function session(req) {
+    if(demo)return true;
+    const cookie=/(?:^|;\s*)__Host-fridge=([^;]+)/.exec(req.headers.cookie||'')?.[1];
+    if(!cookie)return false;
+    const parts=cookie.split('.');if(parts.length!==2||!equal(parts[1],sign(parts[0])))return false;
+    try {const payload=JSON.parse(Buffer.from(parts[0],'base64url'));return Number.isFinite(payload.exp)&&payload.exp>Date.now();}catch{return false;}
+  }
+  const attempts=new Map();
+  async function body(req) {
+    const chunks=[];let size=0;
+    for await(const chunk of req){size+=chunk.length;if(size>65536)throw Object.assign(new Error('太多了，减一点再试。'),{status:413});chunks.push(chunk);}
+    try{return JSON.parse(Buffer.concat(chunks).toString());}catch{throw Object.assign(new Error('格式不对，按工具要求的字段重试。'),{status:400});}
+  }
+  return http.createServer(async(req,res)=>{
+    const json=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
+    const staticFile=async(file,type)=>{let data;try{data=await readFile(new URL(`public/${file}`,import.meta.url));}catch(error){if(error.code==='ENOENT')throw Object.assign(new Error('这里什么都没有。'),{status:404});throw error;}res.writeHead(200,{'Content-Type':type.startsWith('image/')?type:`${type}; charset=utf-8`,'Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:data);};
+    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    const sameOrigin=()=>demo||(req.headers.origin===config.origin&&req.headers['sec-fetch-site']!=='cross-site');
+    try {
+      const path=new URL(req.url,'http://local').pathname;
+      if(path==='/health'&&req.method==='GET')return json(200,{ok:true,mode:demo?'preview':demoData?'demo':'persistent'});
+      if(path==='/mcp') {
+        if(demo)return json(403,{error:'本地预览不支持 MCP，连到服务器地址才能用。'});
+        res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, Accept, MCP-Protocol-Version');
+        if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
+        if(!equal(req.headers.authorization||'',`Bearer ${config.secret}`))return json(401,{error:'Unauthorized'});
+        if(req.method!=='POST')return json(405,{error:'Use POST'});
+        const message=await body(req);
+        if(!message||Array.isArray(message)||message.jsonrpc!=='2.0'||typeof message.method!=='string'||(message.id!==undefined&&typeof message.id!=='number'&&typeof message.id!=='string'))return json(400,{error:'Invalid JSON-RPC request'});
+        if(message.id===undefined){res.writeHead(202);return res.end();}
+        const reply=result=>json(200,{jsonrpc:'2.0',id:message.id,result});
+        if(message.method==='initialize')return reply({protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'our-little-fridge',version:'0.1.0'},instructions:(demoData?'这是共享体验版，状态仅保存在服务器内存，服务重启会恢复示例，请勿记录重要物品或私人信息。':'')+FRIDGE_INSTRUCTIONS});
+        if(message.method==='ping')return reply({});
+        if(message.method==='tools/list')return reply({tools:TOOLS});
+        if(message.method==='tools/call') {
+          try {const result=await store.perform(message.params?.name,message.params?.arguments,'agent');return reply({content:[{type:'text',text:JSON.stringify(result)}],isError:false});}
+          catch(error){return reply({content:[{type:'text',text:error.message}],isError:true});}
+        }
+        return json(200,{jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not found'}});
+      }
+      if(assets[path]&&['GET','HEAD'].includes(req.method))return staticFile(...assets[path]);
+      if(path==='/login'&&req.method==='GET'){if(session(req)){res.writeHead(303,{Location:'/'});return res.end();}return staticFile('login.html','text/html');}
+      if(path==='/session'&&req.method==='POST') {
+        if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+        if(demo)return json(200,{ok:true});
+        const key=req.socket.remoteAddress;const now=Date.now();const old=attempts.get(key);const record=old&&old.until>now?old:{count:0,until:now+600000};
+        if(record.count>=15)return json(429,{error:'试太多次了，歇十分钟再来。'});
+        const data=await body(req);record.count++;attempts.set(key,record);
+        if(attempts.size>1000)for(const [k,v] of attempts)if(v.until<now)attempts.delete(k);
+        if(typeof data.password!=='string'||!equal(data.password,config.password))return json(401,{error:'不对。再试试？'});
+        attempts.delete(key);
+        const value=Buffer.from(JSON.stringify({exp:now+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');
+        res.setHeader('Set-Cookie',`__Host-fridge=${value}.${sign(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`);return json(200,{ok:true});
+      }
+      if(path==='/'&&['GET','HEAD'].includes(req.method)) {
+        if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
+        return staticFile('index.html','text/html');
+      }
+      if(path.startsWith('/api/')) {
+        if(!session(req))return json(401,{error:'先开门。'});
+        if(path==='/api/state'&&req.method==='GET')return json(200,{...store.snapshot(),zones:ZONES,demo:demo||demoData,preview:demo});
+        if(path==='/api/action'&&req.method==='POST') {
+          if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+          const data=await body(req);return json(200,await store.perform(data.tool,data.args,'human'));
+        }
+        if(path==='/api/logout'&&req.method==='POST') {
+          if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+          res.setHeader('Set-Cookie','__Host-fridge=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0');return json(200,{ok:true});
+        }
+      }
+      return json(404,{error:'这里什么都没有。'});
+    }catch(error){if(!res.headersSent)json(error.status||400,{error:error.code?'没存上。再试一次？':(error.message||'没存上。再试一次？')});else res.end();}
+  });
+}
