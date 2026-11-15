@@ -2,9 +2,10 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
+import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
 const hash = value => createHash('sha256').update(value).digest();
 const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
-const assets = {'/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
+const assets = {'/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
 export function configuration(env=process.env) {
   const config={secret:env.FRIDGE_MCP_SECRET||'',password:env.FRIDGE_WEB_PASSWORD||'',origin:env.FRIDGE_PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL||'',mode:env.FRIDGE_MODE||'persistent'};
   if(!['persistent','demo'].includes(config.mode))throw new Error('FRIDGE_MODE 只能是 persistent 或 demo');
@@ -25,9 +26,9 @@ export function createFridgeServer({store,config,demo=false,demoData=false}) {
     try {const payload=JSON.parse(Buffer.from(parts[0],'base64url'));return Number.isFinite(payload.exp)&&payload.exp>Date.now();}catch{return false;}
   }
   const attempts=new Map();
-  async function body(req) {
+  async function body(req,limit=65536) {
     const chunks=[];let size=0;
-    for await(const chunk of req){size+=chunk.length;if(size>65536)throw Object.assign(new Error('太多了，减一点再试。'),{status:413});chunks.push(chunk);}
+    for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(new Error('太多了，减一点再试。'),{status:413});chunks.push(chunk);}
     try{return JSON.parse(Buffer.concat(chunks).toString());}catch{throw Object.assign(new Error('格式不对，按工具要求的字段重试。'),{status:400});}
   }
   return http.createServer(async(req,res)=>{
@@ -38,7 +39,7 @@ export function createFridgeServer({store,config,demo=false,demoData=false}) {
     const sameOrigin=()=>demo||(req.headers.origin===config.origin&&req.headers['sec-fetch-site']!=='cross-site');
     try {
       const path=new URL(req.url,'http://local').pathname;
-      if(path==='/health'&&req.method==='GET')return json(200,{ok:true,mode:demo?'preview':demoData?'demo':'persistent'});
+      if(path==='/health'&&req.method==='GET')return json(200,{ok:true,mode:demo?'preview':demoData?'demo':'persistent',storage:store.persistent?'disk':'memory'});
       if(path==='/mcp') {
         if(demo)return json(403,{error:'本地预览不支持 MCP，连到服务器地址才能用。'});
         res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, Accept, MCP-Protocol-Version');
@@ -78,7 +79,22 @@ export function createFridgeServer({store,config,demo=false,demoData=false}) {
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
-        if(path==='/api/state'&&req.method==='GET')return json(200,{...store.snapshot(),zones:ZONES,demo:demo||demoData,preview:demo});
+        if(path==='/api/state'&&req.method==='GET')return json(200,{...store.snapshot(),zones:ZONES,demo:demo||demoData,preview:demo,canImport:!demo&&!demoData&&store.canRestore()});
+        if(path==='/api/backup'&&req.method==='GET') {
+          const backup=createBackup(await store.exportState(),demo||demoData?'demo':'persistent');
+          res.setHeader('Content-Disposition',`attachment; filename="little-fridge-${new Date().toISOString().replace(/[:.]/g,'-')}.json"`);
+          return json(200,backup);
+        }
+        if((path==='/api/import/validate'||path==='/api/import')&&req.method==='POST') {
+          if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+          const data=await body(req,BACKUP_MAX_BYTES);
+          const parsed=parseBackup(data.backup);
+          if(path==='/api/import/validate')return json(200,{ok:true,sha256:parsed.sha256,counts:parsed.counts,sourceRevision:parsed.revision,targetRevision:store.snapshot().revision,canImport:!demo&&!demoData&&store.canRestore()});
+          if(demo||demoData)return json(409,{error:'体验版不接收正式导入。请先配置持久磁盘，再导入。'});
+          if(data.sha256!==parsed.sha256)return json(400,{error:'请先检查备份内容，再确认导入。'});
+          const restored=await store.restore(parsed.state,data.expectedRevision);
+          return json(200,{ok:true,revision:restored.revision,sha256:parsed.sha256,counts:parsed.counts,message:'都留好了。原来的食物、纸条和日记已经搬进来了。'});
+        }
         if(path==='/api/action'&&req.method==='POST') {
           if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
           const data=await body(req);return json(200,await store.perform(data.tool,data.args,'human'));

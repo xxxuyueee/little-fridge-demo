@@ -24,7 +24,7 @@ globalThis.fetch=async(path,options={})=>{
 ${cleanIcons}
 ${cleanApp}
 `;
-let output=html.replace('<link rel="stylesheet" href="/style.css">',`<style>${css}</style>`).replace('<script type="module" src="/app.js"></script>',`<script type="module">${script.replace(/<\/script/gi,'<\\/script')}</script>`).replace('href="/" aria-label="我们的小冰箱首页"','href="#" aria-label="我们的小冰箱首页"');
+let output=html.replace('<script type="module" src="/backup-ui.js"></script>','').replace('<link rel="stylesheet" href="/style.css">',`<style>${css}</style>`).replace('<script type="module" src="/app.js"></script>',`<script type="module">${script.replace(/<\/script/gi,'<\\/script')}</script>`).replace('href="/" aria-label="我们的小冰箱首页"','href="#" aria-label="我们的小冰箱首页"');
 // An original logo is optional; never leave broken image placeholders in the offline demo.
 try {
  const logo=await readFile(new URL('public/logo.png',import.meta.url));
