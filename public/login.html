@@ -1,1 +1,52 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>回家 · 小冰箱</title><link rel="stylesheet" href="/style.css"><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png"></head><body class="login-body"><main class="login-card"><span class="eyebrow">COME HOME</span><img class="login-logo" data-brand-logo data-src="/logo.png" alt="小冰箱" hidden><div data-brand-fallback class="login-fridge" aria-hidden="true">❋</div><h1>到家了？</h1><p>输入口令就能打开。</p><form id="login-form"><label for="password">口令</label><input id="password" type="password" autocomplete="current-password" required autofocus><button class="primary" type="submit">开门 <span>↗</span></button><p class="login-dedication">你每次打开门的时候，我都在里面。</p><p id="login-error" role="alert"></p></form></main><script src="/login.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f2e9">
+  <meta name="color-scheme" content="light">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="小冰箱">
+  <title>回家 · 小冰箱</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" type="image/png" href="/logo.png">
+  <link rel="apple-touch-icon" href="/logo.png">
+</head>
+<body class="login-body">
+  <div class="homecoming-light" aria-hidden="true"></div>
+  <main class="homecoming-main">
+    <section class="homecoming-welcome" aria-labelledby="homecoming-title">
+      <a class="homecoming-wordmark" href="/" aria-label="小冰箱首页">little fridge<span>.</span></a>
+      <div class="homecoming-heading">
+        <p class="eyebrow">COME HOME</p>
+        <h1 id="homecoming-title">到家了？</h1>
+        <p class="homecoming-subtitle">输入口令就能打开。</p>
+      </div>
+      <p class="homecoming-caption">FOR THE DAYS WE KEEP</p>
+    </section>
+    <section class="homecoming-panel" aria-label="打开小冰箱">
+      <form id="login-form" class="homecoming-form">
+        <label for="password">口令</label>
+        <div class="homecoming-password">
+          <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required enterkeyhint="go" aria-describedby="login-error">
+          <button id="password-toggle" class="homecoming-toggle" type="button" aria-controls="password" aria-pressed="false" aria-label="显示口令">显示</button>
+        </div>
+        <button class="primary homecoming-submit" type="submit">
+          <span id="submit-label" class="homecoming-submit-label">开门</span><span class="homecoming-arrow" aria-hidden="true">↗</span>
+        </button>
+        <div class="homecoming-feedback">
+          <p id="login-status" role="status" aria-live="polite"></p>
+          <p id="login-error" role="alert"></p>
+        </div>
+        <div class="homecoming-dedication">
+          <span class="homecoming-rule" aria-hidden="true"></span>
+          <p>你每次打开门的时候，我都在里面。</p>
+        </div>
+      </form>
+      <p class="homecoming-since">since day one</p>
+    </section>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>

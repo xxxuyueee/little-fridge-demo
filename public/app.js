@@ -1,9 +1,4 @@
 import { foodIcon, magnetIcon, FOOD_ICONS } from './icons.js';
-// Reveal the chosen original PNG only once it has been uploaded and loaded.
-for(const image of document.querySelectorAll('[data-brand-logo]')) {
-  image.addEventListener('load',()=>{image.hidden=false;const fallback=image.parentElement.querySelector('[data-brand-fallback]');if(fallback)fallback.hidden=true;},{once:true});
-  image.src=image.dataset.src;
-}
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ZONES={freezer:'小冷冻',top:'上层',middle:'下层',drawer:'抽屉',door:'门架'};
