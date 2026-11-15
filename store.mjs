@@ -47,7 +47,7 @@ export function initialState(demo = false) {
       {id:'demo-ice',name:'椰子冰淇淋',quantity:1,unit:'盒',zone:'freezer',kind:'imagined',icon:'icecream',expiresOn:null,note:'想吃就拿。不用问。'}
     ];
     state.magnets = [
-      {id:'demo-note',label:'小纸条',text:'记得吃饭。记得吃药。记得想我。顺序不能变。',style:'note',x:0.45,y:0.49,rotation:-7},
+      {id:'demo-note',label:'小纸条',text:'记得吃饭。记得吃药。记得想我。顺序不能变。',style:'note',x:0.45,y:0.49,rotation:-7,textAuthor:'agent'},
       {id:'demo-flower',label:'向日葵',text:'',style:'flower',x:0.72,y:0.25,rotation:12},
       {id:'demo-heart',label:'把喜欢贴在这里',text:'',style:'heart',x:0.24,y:0.32,rotation:-12},
       {id:'demo-ticket',label:'和好饭团',text:'吵完架的第二天来这里。',style:'ticket',x:0.68,y:0.73,rotation:8}
@@ -78,7 +78,10 @@ export function validateState(value) {
   }),'食物');
   const magnets=unique(array(value.magnets,'冰箱贴列表',40).map(raw=>{
     const m=object(raw,'冰箱贴');
-    return {id:id(m.id,'冰箱贴ID'),label:string(m.label,'冰箱贴名字',40,true),text:string(m.text,'冰箱贴留言',160),style:oneOf(m.style,MAGNET_STYLES,'冰箱贴样式'),x:finite(m.x,'横向位置',.12,.88),y:finite(m.y,'纵向位置',.12,.88),rotation:finite(m.rotation,'角度',-25,25)};
+    const normalized={id:id(m.id,'冰箱贴ID'),label:string(m.label,'冰箱贴名字',40,true),text:string(m.text,'冰箱贴留言',160),style:oneOf(m.style,MAGNET_STYLES,'冰箱贴样式'),x:finite(m.x,'横向位置',.12,.88),y:finite(m.y,'纵向位置',.12,.88),rotation:finite(m.rotation,'角度',-25,25)};
+    // Do not inject defaults into legacy snapshots: their backup checksums must stay valid.
+    if(Object.hasOwn(m,'textAuthor'))normalized.textAuthor=oneOf(m.textAuthor,['human','agent'],'字迹作者');
+    return normalized;
   }),'冰箱贴');
   const events=unique(array(value.events,'日记列表',100).map(raw=>{
     const e=object(raw,'日记');return {id:id(e.id,'日记ID'),at:iso(e.at,'日记日期'),actor:oneOf(e.actor,['human','agent','system'],'操作者'),text:string(e.text,'日记文字',1024,true)};
@@ -149,11 +152,16 @@ export async function createStore({directory, demo = false} = {}) {
         case 'fridge_move_food': item=food(); item.zone=choice(args.zone,Object.keys(ZONES),'位置'); message=`把 ${item.name} 挪到了${ZONES[item.zone]}。`; break;
         case 'fridge_place_magnet': {
           if(next.magnets.length>=40) throw new Error('门上贴满了，最多 40 枚。摘一个再贴。');
-          item={id:randomUUID(),label:text(args.label,'冰箱贴名字',40),text:args.text===undefined?'':text(args.text,'留言',160,false),style:choice(args.style,MAGNET_STYLES,'样式'),x:number(args.x??0.5,'横向位置',0.12,0.88),y:number(args.y??0.5,'纵向位置',0.12,0.88),rotation:number(args.rotation??0,'角度',-25,25)};
+          item={id:randomUUID(),label:text(args.label,'冰箱贴名字',40),text:args.text===undefined?'':text(args.text,'留言',160,false),style:choice(args.style,MAGNET_STYLES,'样式'),x:number(args.x??0.5,'横向位置',0.12,0.88),y:number(args.y??0.5,'纵向位置',0.12,0.88),rotation:number(args.rotation??0,'角度',-25,25),textAuthor:actor==='human'?'human':'agent'};
           next.magnets.push(item);message=`在门上贴了「${item.label}」${item.text?`，写着：${item.text}`:'。'}`; break;
         }
         case 'fridge_move_magnet': item=magnet(); item.x=number(args.x,'横向位置',0.12,0.88);item.y=number(args.y,'纵向位置',0.12,0.88);if(args.rotation!==undefined)item.rotation=number(args.rotation,'角度',-25,25);message=`挪了挪「${item.label}」的位置。`;break;
-        case 'fridge_write_note': item=magnet();item.text=text(args.text,'留言',160,false);if(args.label!==undefined)item.label=text(args.label,'名字',40);message=item.text?`在「${item.label}」上写了：${item.text}`:`把「${item.label}」上的字擦掉了。`;break;
+        case 'fridge_write_note': {
+          item=magnet();const previousWriting=item.text||item.label;
+          item.text=text(args.text,'留言',160,false);if(args.label!==undefined)item.label=text(args.label,'名字',40);
+          if((item.text||item.label)!==previousWriting)item.textAuthor=actor==='human'?'human':'agent';
+          message=item.text?`在「${item.label}」上写了：${item.text}`:`把「${item.label}」上的字擦掉了。`;break;
+        }
         case 'fridge_remove_magnet': item=magnet();next.magnets=next.magnets.filter(row=>row.id!==item.id);message=`把「${item.label}」摘下来了。`;break;
       }
       next.revision++; next.updatedAt=new Date().toISOString();
@@ -164,5 +172,20 @@ export async function createStore({directory, demo = false} = {}) {
     });
     queue=task.then(()=>{},()=>{});return task;
   }
-  return {inspect,perform,snapshot:()=>clone(state),persistent:!!file,canRestore,restore,exportState:async()=>{await queue;return clone(state);}};
+  // Owner-only correction for old notes whose author was never recorded.
+  async function setNoteAuthor(id,author,expectedRevision) {
+    choice(author,['human','agent'],'字迹作者');
+    const task=queue.then(async()=>{
+      if(expectedRevision!==state.revision)throw Object.assign(new Error('冰箱刚刚有了变化，请重新看看这张便签再标记。'),{status:409});
+      const next=clone(state),item=next.magnets.find(m=>m.id===id);
+      if(!item||item.style!=='note')throw new Error('找不到这张便签。');
+      if(item.textAuthor===author)return {ok:true,revision:state.revision,message:'字迹作者没有变化。'};
+      item.textAuthor=author;next.revision++;next.updatedAt=new Date().toISOString();
+      next.events.push({id:randomUUID(),at:next.updatedAt,actor:'human',text:`把「${item.label}」的字迹标记为${author==='human'?'樾':'涧'}。`});next.events=next.events.slice(-100);
+      await persist(next);state=next;if(file)saved=true;
+      return {ok:true,revision:state.revision,message:'这张便签的字迹记好了。'};
+    });
+    queue=task.then(()=>{},()=>{});return task;
+  }
+  return {inspect,perform,setNoteAuthor,snapshot:()=>clone(state),persistent:!!file,canRestore,restore,exportState:async()=>{await queue;return clone(state);}};
 }

@@ -27,7 +27,7 @@ function magnetContents(m){
 function render(){
  $('food-count').textContent=state.foods.length;$('magnet-count').textContent=state.magnets.length;
  $('inventory-count').textContent=view==='outside'?`${String(state.magnets.length).padStart(2,'0')} LITTLE THINGS`:`${String(state.foods.length).padStart(2,'0')} GOOD THINGS`;
- $('magnets').innerHTML=state.magnets.map(m=>`<button class="magnet ${['note','ticket'].includes(m.style)?m.style:'art'}" style="--x:${m.x};--y:${m.y};--r:${m.rotation}deg" data-magnet="${esc(m.id)}" aria-label="${esc(m.label)}${m.text?'：'+esc(m.text):''}" title="${esc(m.label)}">${magnetContents(m)}</button>`).join('');
+ $('magnets').innerHTML=state.magnets.map(m=>`<button class="magnet ${['note','ticket'].includes(m.style)?m.style:'art'}" style="--x:${m.x};--y:${m.y};--r:${m.rotation}deg" data-magnet="${esc(m.id)}" data-note-author="${m.textAuthor==='human'?'human':m.textAuthor==='agent'?'agent':'unknown'}" aria-label="${esc(m.label)}${m.text?'：'+esc(m.text):''}" title="${esc(m.label)}">${magnetContents(m)}</button>`).join('');
  $('interior').innerHTML=Object.entries(ZONES).map(([zone,label])=>{
   const items=state.foods.filter(f=>f.zone===zone),limit=zone==='door'?3:zone==='freezer'?3:3;
   return `<section class="zone" data-zone="${zone}" aria-label="${label}"><span class="zone-label">${label}</span>${items.slice(0,limit).map(f=>`<button class="food ${selected?.id===f.id?'selected':''}" data-food="${esc(f.id)}" aria-label="${esc(f.name)}，${f.quantity}${esc(f.unit)}，${f.kind==='real'?'现实的':'想象的'}" title="${esc(f.name)}">${foodIcon(f.icon)}<span class="qty">${f.quantity}</span><span class="food-name">${esc(f.name)}</span></button>`).join('')}${!items.length?`<button class="zone-empty" data-add-zone="${zone}" aria-label="向${label}添加食物">＋</button>`:''}${items.length>limit?`<button class="zone-extra" data-show-zone="${zone}">＋${items.length-limit}</button>`:''}</section>`;
@@ -58,7 +58,7 @@ function renderSelection(){
   const today=new Date().toLocaleDateString('sv-SE');const expired=item.expiresOn&&item.expiresOn<today;
   element.innerHTML=`<div class="selected-header"><div class="selected-icon">${foodIcon(item.icon)}</div><div><h3>${esc(item.name)}</h3><span class="badge ${item.kind==='real'?'real':''}">${item.kind==='real'?'现实的':'想象的'}</span></div></div>${item.note?`<p class="selected-note">${esc(item.note)}</p>`:''}<p class="selected-meta">还有 ${item.quantity}${esc(item.unit)}${item.expiresOn?`<br><span class="${expired?'warning':''}">${expired?'过了 '+esc(item.expiresOn)+' 了，看看还好不好':'记一下：'+esc(item.expiresOn)+' 之前'}</span>`:''}</p><label for="move-zone">放在</label><select id="move-zone">${Object.entries(ZONES).map(([key,label])=>`<option value="${key}" ${key===item.zone?'selected':''}>${label}</option>`).join('')}</select><div class="selected-actions"><button class="small-button" data-take="eat">吃一口</button><button class="small-button" data-take="take">拿出来</button><button class="small-button" data-clear-selection>收好</button></div>`;
  }else{
-  element.innerHTML=`<div class="selected-header"><div class="selected-icon">${magnetIcon(item.style)}</div><div><h3>${esc(item.label)}</h3><span class="badge">${esc(STYLES[item.style])}</span></div></div>${item.text?`<p class="selected-note">${esc(item.text)}</p>`:'<p class="selected-note">什么都没写。但贴在这里，就够了。</p>'}<div class="selected-actions"><button class="small-button" data-edit-note>写点什么</button><button class="small-button" data-rotate>转一转</button><button class="small-button danger" data-remove-magnet>摘下来</button><button class="small-button" data-clear-selection>收好</button></div>`;
+  element.innerHTML=`<div class="selected-header"><div class="selected-icon">${magnetIcon(item.style)}</div><div><h3>${esc(item.label)}</h3><span class="badge">${esc(STYLES[item.style])}</span></div></div>${item.text?`<p class="selected-note">${esc(item.text)}</p>`:'<p class="selected-note">什么都没写。但贴在这里，就够了。</p>'}${item.style==='note'?`<label for="note-author">字迹作者</label><select id="note-author">${!item.textAuthor?'<option value="" selected disabled>旧便签还没有标记</option>':''}<option value="human" ${item.textAuthor==='human'?'selected':''}>樾 · A 小赖字体</option><option value="agent" ${item.textAuthor==='agent'?'selected':''}>涧 · B 悠哉字体</option></select>${!item.textAuthor?'<p class="helper">旧便签没有作者记录，可以在这里补选。只挪位置不会改变字迹。</p>':''}`:''}<div class="selected-actions"><button class="small-button" data-edit-note>写点什么</button><button class="small-button" data-rotate>转一转</button><button class="small-button danger" data-remove-magnet>摘下来</button><button class="small-button" data-clear-selection>收好</button></div>`;
  }
 }
 function openEditor(kind,{zone='top',id,action='take'}={}){
@@ -118,7 +118,11 @@ document.addEventListener('click',async event=>{
  if(event.target.closest('[data-clear-selection]')){selected=null;renderSelection();return;}
  if(event.target.closest('[data-rotate]')){const item=state.magnets.find(row=>row.id===selected.id);try{await act('fridge_move_magnet',{id:item.id,x:item.x,y:item.y,rotation:item.rotation>=20?-20:item.rotation+5});}catch(error){toast(error.message);}}
 });
-$('selection').addEventListener('change',async event=>{if(event.target.id==='move-zone'&&selected){try{await act('fridge_move_food',{id:selected.id,zone:event.target.value});}catch(error){toast(error.message);await refresh(true);}}});
+$('selection').addEventListener('change',async event=>{
+ if(event.target.id==='note-author'&&selected){
+  try{const result=await request('/api/note-author',{id:selected.id,author:event.target.value,expectedRevision:state.revision});await refresh(true);toast(result.message);}catch(error){toast(error.message);await refresh(true);}return;
+ }
+ if(event.target.id==='move-zone'&&selected){try{await act('fridge_move_food',{id:selected.id,zone:event.target.value});}catch(error){toast(error.message);await refresh(true);}}});
 $('magnets').addEventListener('pointerdown',event=>{
  const button=event.target.closest('[data-magnet]');if(!button||event.button!==0)return;
  const item=state.magnets.find(row=>row.id===button.dataset.magnet);const bounds=$('magnets').getBoundingClientRect();
