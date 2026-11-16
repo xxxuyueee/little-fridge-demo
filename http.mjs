@@ -1,8 +1,10 @@
+import { createTasteLab } from './taste-lab.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
 import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
+const tasteAssets={'/taste-lab.css':['taste-lab.css','text/css'],'/taste-lab.js':['taste-lab.js','text/javascript']};
 const hash = value => createHash('sha256').update(value).digest();
 const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
 const assets = {'/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
@@ -14,7 +16,7 @@ export function configuration(env=process.env) {
   if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !['','/'].includes(url.pathname))throw new Error('FRIDGE_PUBLIC_ORIGIN 必须是 HTTPS 公网地址');
   config.origin=url.origin;return config;
 }
-export function createFridgeServer({store,config,demo=false,demoData=false}) {
+export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab()}) {
   if(!demo && !config)throw new Error('Missing access configuration');
   const cookieKey=demo?randomBytes(32).toString('hex'):createHash('sha256').update(`fridge-session:${config.password}`).digest('hex');
   const sign=body=>createHmac('sha256',cookieKey).update(body).digest('base64url');
@@ -59,7 +61,7 @@ export function createFridgeServer({store,config,demo=false,demoData=false}) {
         }
         return json(200,{jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not found'}});
       }
-      if(assets[path]&&['GET','HEAD'].includes(req.method))return staticFile(...assets[path]);
+      if((assets[path]||tasteAssets[path])&&['GET','HEAD'].includes(req.method))return staticFile(...(assets[path]||tasteAssets[path]));
       if(path==='/login'&&req.method==='GET'){if(session(req)){res.writeHead(303,{Location:'/'});return res.end();}return staticFile('login.html','text/html');}
       if(path==='/session'&&req.method==='POST') {
         if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
@@ -73,12 +75,23 @@ export function createFridgeServer({store,config,demo=false,demoData=false}) {
         const value=Buffer.from(JSON.stringify({exp:now+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');
         res.setHeader('Set-Cookie',`__Host-fridge=${value}.${sign(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`);return json(200,{ok:true});
       }
-      if(path==='/'&&['GET','HEAD'].includes(req.method)) {
+      if((path==='/'||path==='/taste-lab'||path==='/taste-lab/')&&['GET','HEAD'].includes(req.method)) {
         if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
-        return staticFile('index.html','text/html');
+        return staticFile(path==='/'?'index.html':'taste-lab.html','text/html');
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
+        if(path.startsWith('/api/taste-lab/')) {
+          if(demo||demoData||!store.persistent)return json(403,{error:'体验冰箱不调用付费模型。请使用正式冰箱，或先看看页面示例。'});
+          if(path==='/api/taste-lab/config'&&req.method==='GET')return json(200,await tasteLab.config());
+          if(path==='/api/taste-lab/round'&&req.method==='GET')return json(200,await tasteLab.get(new URL(req.url,'http://local').searchParams.get('id')));
+          if(req.method==='POST'){
+            if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+            if(path==='/api/taste-lab/compare')return json(200,await tasteLab.compare(await body(req,4096)));
+            if(path==='/api/taste-lab/choose')return json(200,await tasteLab.choose(await body(req,4096)));
+          }
+          return json(404,{error:'找不到这个试吃入口。'});
+        }
         if(path==='/api/state'&&req.method==='GET')return json(200,{...store.snapshot(),zones:ZONES,demo:demo||demoData,preview:demo,canImport:!demo&&!demoData&&store.canRestore()});
         if(path==='/api/backup'&&req.method==='GET') {
           const backup=createBackup(await store.exportState(),demo||demoData?'demo':'persistent');
