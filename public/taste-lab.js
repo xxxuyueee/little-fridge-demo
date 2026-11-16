@@ -41,7 +41,8 @@ function renderRound(round){
  for(const entry of round.entries){
   const card=document.createElement('article');card.className='taste-card'+(round.choice===entry.id?' chosen':'');
   card.innerHTML=`<div class="card-top"><span class="card-letter">${esc(entry.slot)}</span><span class="card-label">${round.revealed?esc(entry.label):'先尝，再揭晓'}</span></div><p class="taste-writing"></p>`;
-  card.querySelector('.taste-writing').textContent=entry.status==='ok'?entry.text:entry.error;
+  card.querySelector('.taste-writing').textContent=entry.status==='ok'?entry.text:(round.revealed?entry.diagnostic?.message||entry.error:entry.error);
+  if(round.revealed&&entry.diagnostic){const detail=document.createElement('p');detail.className='metrics';detail.textContent=[entry.diagnostic.httpStatus?'HTTP '+entry.diagnostic.httpStatus:'',entry.diagnostic.code||''].filter(Boolean).join(' · ');card.append(detail);}
   if(round.revealed){
    const meta=document.createElement('p');meta.className='metrics';
    meta.textContent=round.sample?'手写示例 · 不代表任何模型表现':`${entry.model} · 完整响应 ${((entry.durationMs||0)/1000).toFixed(1)} 秒 · `+(entry.usage?`输入 ${entry.usage.inputTokens} / 输出 ${entry.usage.outputTokens} tokens · 估算 ${money(entry.estimatedCostUsd)}`:'未取得用量，费用未知');card.append(meta);

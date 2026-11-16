@@ -123,3 +123,58 @@ test('standalone preview embeds the exact UI script without replacement-string c
  assert.equal(spawnSync(process.execPath,['--input-type=module','--check'],{input:script,encoding:'utf8'}).status,0);
  assert.doesNotMatch(html,/(?:src|href)="https?:\/\//);assert.doesNotMatch(html,/API_KEY/);
 });
+
+test('safe error categories distinguish auth, billing, permissions, models and rate limits only after reveal',async t=>{
+ const cases=[
+  [401,{error:{code:'InvalidApiKey',message:'key qwen-secret-for-tests at private-url'}},'auth','invalidapikey'],
+  [403,{error:{code:'Arrearage',message:'billing account private'}},'balance','arrearage'],
+  [403,{error:{code:'AccessDenied'}},'permission','accessdenied'],
+  [404,{error:{code:'ModelNotFound'}},'model','modelnotfound'],
+  [429,{error:{code:'Throttling.AllocationQuota'}},'quota','throttling.allocationquota'],
+  [429,{error:{code:'Throttling.RateQuota'}},'rate','throttling.ratequota'],
+  [400,{error:{code:'InvalidParameter'}},'request','invalidparameter'],
+  [503,{error:{code:'private-qwen-secret-for-tests',message:'Bearer deepseek-secret-for-tests'}},'upstream',undefined]
+ ];
+ for(const [status,data,kind,code] of cases){
+  const {env,dir}=await fixture(t);
+  const lab=createTasteLab({env,fetchImpl:async()=>new Response(JSON.stringify(data),{status})});
+  const round=await lab.compare(dish());assert.ok(round.entries.every(e=>e.status==='error'&&!Object.hasOwn(e,'diagnostic')));
+  const revealed=await lab.choose({id:round.id,choice:'none'});
+  for(const entry of revealed.entries){assert.equal(entry.diagnostic.kind,kind);assert.equal(entry.diagnostic.httpStatus,status);assert.equal(entry.diagnostic.code,code);assert.ok(entry.diagnostic.message);}
+  assert.doesNotMatch(JSON.stringify(revealed),/secret-for-tests|private-url|billing account/);
+  assert.doesNotMatch(await readFile(join(dir,'taste-lab.json'),'utf8'),/secret-for-tests|private-url|billing account/);
+  const restarted=createTasteLab({env});assert.deepEqual(await restarted.get(round.id),revealed);
+ }
+});
+
+test('non-JSON upstream errors still keep safe HTTP status, never raw text or headers',async t=>{
+ const {env}=await fixture(t);
+ const lab=createTasteLab({env,fetchImpl:async()=>new Response('Invalid key: qwen-secret-for-tests',{status:401,headers:{'x-request-id':'qwen-secret-for-tests'}})});
+ const round=await lab.compare(dish()),result=await lab.choose({id:round.id,choice:'none'});
+ assert.ok(result.entries.every(e=>e.diagnostic.kind==='auth'&&e.diagnostic.httpStatus===401));
+ assert.doesNotMatch(JSON.stringify(result),/secret-for-tests|x-request-id/);
+});
+
+test('timeout, transport, malformed JSON and incomplete output have distinct safe diagnostics',async t=>{
+ for(const kind of ['timeout','network','response','truncated','filtered']){
+  const {env}=await fixture(t);let calls=0;
+  const lab=createTasteLab({env,timeoutMs:10,fetchImpl:async(url,{signal})=>{
+   calls++;
+   if(kind==='timeout')return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('qwen-secret-for-tests')),{once:true}));
+   if(kind==='network')throw Error('key qwen-secret-for-tests');
+   if(kind==='response')return new Response('{bad qwen-secret-for-tests');
+   return answer('some incomplete text',kind==='truncated'?'length':'content_filter');
+  }});
+  const round=await lab.compare(dish());const revealed=await lab.choose({id:round.id,choice:'none'});
+  assert.equal(calls,3);assert.ok(revealed.entries.every(e=>e.diagnostic.kind===kind));assert.doesNotMatch(JSON.stringify(revealed),/secret-for-tests/);
+ }
+});
+
+test('old failures remain readable and are identified as lacking historical diagnostics',async t=>{
+ const {env,dir}=await fixture(t);const lab=createTasteLab({env,fetchImpl:async()=>new Response('',{status:500})});
+ const round=await lab.compare(dish());let saved=JSON.parse(await readFile(join(dir,'taste-lab.json'),'utf8'));
+ for(const entry of saved.rounds[0].entries)delete entry.failure;
+ await writeFile(join(dir,'taste-lab.json'),JSON.stringify(saved));
+ const restarted=createTasteLab({env});const shown=await restarted.choose({id:round.id,choice:'none'});
+ assert.ok(shown.entries.every(e=>e.diagnostic.kind==='legacy'));assert.match(shown.entries[0].diagnostic.message,/无法反查/);
+});

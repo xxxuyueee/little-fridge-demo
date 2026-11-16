@@ -63,6 +63,47 @@ async function limitedJson(response){
  finally{await reader.cancel().catch(()=>{});}
  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
+// Only fixed categories and explicitly allowlisted upstream codes reach storage/UI.
+// Never keep provider messages, headers, URLs or arbitrary error codes: they may echo keys.
+const DIAGNOSTICS={
+ auth:'模型鉴权失败。请核对 API Key、所属地区和接口地址是否配套；不要把 Key 发到聊天里。',
+ balance:'模型账户提示余额或付款状态异常，请在对应平台检查账单和账户状态。',
+ quota:'模型调用额度不足或已用完，请检查平台的免费额度、配额和付费权限。',
+ rate:'模型平台触发限流。这一轮不会自动重试，请稍后再主动试吃。',
+ permission:'模型访问被拒绝，请检查服务是否开通，以及账号或工作空间是否有模型权限。',
+ model:'模型或接口路径不可用，请核对模型在该地区是否提供，以及接口地址是否正确。',
+ request:'模型平台拒绝了请求参数，需要检查后端适配；请把这里的状态码和错误码告诉维护者。',
+ upstream:'模型平台暂时出错。这一轮不会自动重试。',
+ timeout:'等待模型超过 25 秒，已停止等待；上游仍可能计费，不会自动重试。',
+ network:'没有收到模型平台的有效连接响应，请检查服务网络和接口地址。',
+ truncated:'模型输出达到本轮长度上限，未作为完整试吃结果；本次已返回的用量仍保留。',
+ filtered:'模型平台没有返回可用正文，可能触发了内容过滤。',
+ response:'模型返回的格式或正文不完整，需要检查接口兼容性；不会自动重试。',
+ unknown:'模型请求未成功，暂时没有更具体的诊断。'
+};
+const KNOWN_CODES={
+ invalidapikey:'auth',invalid_api_key:'auth',arrearage:'balance',insufficientbalance:'balance',insufficient_balance:'balance',
+ insufficient_quota:'quota','throttling.allocationquota':'quota',quotaexceeded:'quota',
+ 'throttling.ratequota':'rate',rate_limit_exceeded:'rate',ratelimitexceeded:'rate',
+ accessdenied:'permission',access_denied:'permission',forbidden:'permission',
+ modelnotfound:'model',model_not_found:'model',notfound:'model',
+ invalidparameter:'request',invalid_parameter:'request',invalid_request_error:'request',
+ datainspectionfailed:'filtered',data_inspection_failed:'filtered',content_filter:'filtered'
+};
+function safeDiagnostic(value){
+ if(!value||!Object.hasOwn(DIAGNOSTICS,value.kind))return {kind:'unknown'};
+ const result={kind:value.kind};
+ if(Number.isInteger(value.httpStatus)&&value.httpStatus>=400&&value.httpStatus<=599)result.httpStatus=value.httpStatus;
+ if(typeof value.code==='string'&&Object.hasOwn(KNOWN_CODES,value.code))result.code=value.code;
+ return result;
+}
+function httpDiagnostic(status,data){
+ const raw=data?.error?.code??data?.code??data?.error?.type;
+ const code=typeof raw==='string'?raw.toLowerCase():'';
+ const kind=Object.hasOwn(KNOWN_CODES,code)?KNOWN_CODES[code]:status===401?'auth':status===402?'balance':status===403?'permission':status===404?'model':status===429?'rate':status>=500?'upstream':status===400||status===422?'request':'unknown';
+ return safeDiagnostic({kind,httpStatus:status,code});
+}
+function diagnosticError(kind){return Object.assign(new Error('Model request failed'),{tasteDiagnostic:{kind}});}
 export function createTasteLab({env=process.env,fetchImpl=fetch,now=()=>Date.now(),timeoutMs=25000}={}){
  const enabled=env.TASTE_LAB_ENABLED==='true';
  const dailyLimit=env.TASTE_LAB_DAILY_CALLS===undefined?12:Number(env.TASTE_LAB_DAILY_CALLS);
@@ -91,7 +132,7 @@ export function createTasteLab({env=process.env,fetchImpl=fetch,now=()=>Date.now
  function mutation(fn){const task=queue.then(fn);queue=task.catch(()=>{});return task;}
  function publicRound(round){
   const revealed=!!round.choice;
-  return {id:round.id,at:round.at,dish:clone(round.dish),status:round.status,revealed,choice:round.choice||null,promptVersion:round.promptVersion,entries:round.entries.map((e,index)=>({id:e.id,slot:String.fromCharCode(65+index),status:e.status,...(e.status==='ok'?{text:e.text}:{error:'这一份暂时没做好，可能是服务繁忙、额度或配置问题。'}),...(revealed?{provider:e.provider,label:e.label,model:e.model,durationMs:e.durationMs,usage:e.usage,estimatedCostUsd:e.estimatedCostUsd}:{} )}))};
+  return {id:round.id,at:round.at,dish:clone(round.dish),status:round.status,revealed,choice:round.choice||null,promptVersion:round.promptVersion,entries:round.entries.map((e,index)=>({id:e.id,slot:String.fromCharCode(65+index),status:e.status,...(e.status==='ok'?{text:e.text}:{error:'这一份暂时没做好，可能是服务繁忙、额度或配置问题。'}),...(revealed?{provider:e.provider,label:e.label,model:e.model,durationMs:e.durationMs,usage:e.usage,estimatedCostUsd:e.estimatedCostUsd,...(e.status==='error'?{diagnostic:e.failure?{...safeDiagnostic(e.failure),message:DIAGNOSTICS[safeDiagnostic(e.failure).kind]}:{kind:'legacy',message:'旧记录没有保留详细错误，无法反查；新试吃会记录安全的状态码和错误类别。'}}:{})}:{} )}))};
  }
  async function config(){
   if(!configured)return {ready:false,configuredCount:providers.length,message:enabled?'还需要配置至少两家模型和持久目录。':'试吃间尚未启用，可以先看看示例。'};
@@ -104,12 +145,21 @@ export function createTasteLab({env=process.env,fetchImpl=fetch,now=()=>Date.now
   let usage=null;
   try{
    const response=await fetchImpl(provider.url,{method:'POST',redirect:'error',headers:{Authorization:`Bearer ${provider.key}`,'Content-Type':'application/json'},body:JSON.stringify({model:provider.model,messages:[{role:'system',content:TASTE_SYSTEM_PROMPT},{role:'user',content:JSON.stringify(dish)}],temperature:.8,max_tokens:384,stream:false,...provider.extra}),signal:controller.signal});
-   if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error('Provider failed');}
-   const data=await limitedJson(response),choice=data.choices?.[0],text=choice?.message?.content;
+   if(!response.ok){
+    let errorData=null;try{errorData=await limitedJson(response);}catch{/* HTTP status is still useful; never expose raw body. */}
+    throw Object.assign(new Error('Provider failed'),{tasteDiagnostic:httpDiagnostic(response.status,errorData)});
+   }
+   let data;try{data=await limitedJson(response);}catch{throw diagnosticError('response');}
+   const choice=data.choices?.[0],text=choice?.message?.content;
    usage=usageFrom(data.usage);
-   if(typeof text!=='string'||!text.trim()||text.length>2400||choice.finish_reason!=='stop')throw Error('Incomplete response');
+   if(choice?.finish_reason==='length')throw diagnosticError('truncated');
+   if(choice?.finish_reason==='content_filter')throw diagnosticError('filtered');
+   if(typeof text!=='string'||!text.trim()||text.length>2400||choice?.finish_reason!=='stop')throw diagnosticError('response');
    return {...base,status:'ok',text:text.trim(),durationMs:Math.max(0,now()-started),usage,estimatedCostUsd:usage?(usage.inputTokens*provider.prices[0]+usage.outputTokens*provider.prices[1])/1e6:null};
-  }catch{return {...base,status:'error',durationMs:Math.max(0,now()-started),usage,estimatedCostUsd:usage?(usage.inputTokens*provider.prices[0]+usage.outputTokens*provider.prices[1])/1e6:null};}
+  }catch(error){
+   const failure=safeDiagnostic(controller.signal.aborted?{kind:'timeout'}:error?.tasteDiagnostic||{kind:'network'});
+   return {...base,status:'error',failure,durationMs:Math.max(0,now()-started),usage,estimatedCostUsd:usage?(usage.inputTokens*provider.prices[0]+usage.outputTokens*provider.prices[1])/1e6:null};
+  }
   finally{clearTimeout(timer);}
  }
  async function compare(raw){
