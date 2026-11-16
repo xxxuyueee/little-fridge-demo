@@ -63,3 +63,21 @@ Qwen 不同地区的 Key 和 URL 需要配对。可用地址限于官方 DashSco
 `npm test` 包含原有 MCP／会话／备份测试，以及带模拟上游的试吃测试：匿名与揭晓、持久保存、限次与并发、失败及超时、请求去重、同源和登录边界、Key 不泄露、损坏文件保留、原冰箱数据不变。
 
 未配置真实 API Key 时，这些验证不代表已经完成真实模型调用、延迟测速或文笔比较。模型表现须在部署后用真实上游验证。
+
+## 模型失败的排查（含 Qwen）
+
+揭晓前仍只显示匿名通用失败提示，不通过状态码或错误类别暗示模型。揭晓后，新记录会显示安全分类、HTTP 状态和白名单内的标准错误码：鉴权、付款状态、配额、限流、模型/路径、权限、请求参数、服务故障、超时、连接、输出截断、过滤及返回格式异常。不会保存或回传上游原始错误正文、任意错误码、响应头、请求 URL 或 API Key。
+
+旧失败记录没有保存 HTTP 错误码，不能从旧记录反查，也不会自动重试它；升级只改善后续新试吃。原有记录、投票和每日次数保留。
+
+Qwen 的 Key、地区和 Base URL 必须配套。默认是新加坡；在阿里云控制台核对地区后，按需在 Render 设置 `TASTE_QWEN_BASE_URL`：
+
+| Key 地区 | OpenAI 兼容 Base URL |
+| --- | --- |
+| 新加坡 | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` |
+| 美国（Virginia） | `https://dashscope-us.aliyuncs.com/compatible-mode/v1` |
+| 北京 | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+
+如果控制台给出工作空间专属域名，使用同地区控制台的完整 Base URL，末尾不要再加 `/chat/completions`。不要凭账户所在国家猜 Key 地区，也不要改 Render 的 `FRIDGE_PUBLIC_ORIGIN` 来解决模型地区问题。地区匹配后仍需核对 qwen-flash 在该地区的可用性和账号权限，不自动换模型。
+
+官方参考：[Base URL 与地区](https://www.alibabacloud.com/help/en/model-studio/base-url)、[错误码说明](https://www.alibabacloud.com/help/en/model-studio/error-code)。401 不一定表示 Key 拼错，也可能是 Key/地区/套餐接口不匹配；403 Arrearage 指向付款状态，429 需要区分配额和限流。不要根据当前的通用失败提示盲目充值。
