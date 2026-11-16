@@ -1,3 +1,4 @@
+import { noteCharacters, noteWritingError, fitNote } from './note-policy.js';
 import { foodIcon, magnetIcon, FOOD_ICONS } from './icons.js';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -24,10 +25,34 @@ function magnetContents(m){
  if(m.style==='ticket')return `<span class="ticket-label">${esc(m.text||'GOOD DAYS CLUB')}</span><span class="ticket-text">${esc(m.label)}</span>`;
  return `${magnetIcon(m.style)}<span class="art-label">${esc(m.label)}</span>`;
 }
+function fitDoorNotes(){
+ for(const paper of document.querySelectorAll('.magnet.note'))paper.dataset.overflow=String(!fitNote(paper.querySelector('.note-text')));
+}
+document.fonts.ready.then(fitDoorNotes);
+document.fonts.addEventListener('loadingdone',fitDoorNotes);
+window.addEventListener('resize',fitDoorNotes);
+function editorNoteState(){
+ if(!editor)return null;
+ const original=state.magnets.find(m=>m.id===editor.id);
+ const style=editor.kind==='magnet'?editor.style:editor.kind==='note'?original?.style:null;
+ const input=$(editor.kind==='magnet'?'m-text':'n-text'),label=$(editor.kind==='magnet'?'m-label':'n-label');
+ if(style!=='note'||!input||!label)return null;
+ const writing=input.value.trim()||label.value.trim();
+ const unchanged=original&&(original.text||original.label)===writing;
+ return {writing,error:unchanged?'':noteWritingError(writing),unchanged};
+}
+function updateNoteBudget(){
+ let hint=$('note-budget');
+ if(!hint){hint=document.createElement('p');hint.id='note-budget';hint.className='note-budget';hint.setAttribute('aria-live','polite');$('editor-fields').append(hint);}
+ const note=editorNoteState();hint.hidden=!note;
+ if(note){hint.textContent=`${noteCharacters(note.writing).length} / 40 字 · `+(note.error|| (note.unchanged&&noteWritingError(note.writing)?'旧便签全文保留；改写时请精简到 40 字并减少换行。':'纸张固定，字号会在 14–12 px 之间自动调整。'));hint.classList.toggle('warning',!!note.error);}
+}
+$('editor-fields').addEventListener('input',updateNoteBudget);
 function render(){
  $('food-count').textContent=state.foods.length;$('magnet-count').textContent=state.magnets.length;
  $('inventory-count').textContent=view==='outside'?`${String(state.magnets.length).padStart(2,'0')} LITTLE THINGS`:`${String(state.foods.length).padStart(2,'0')} GOOD THINGS`;
  $('magnets').innerHTML=state.magnets.map(m=>`<button class="magnet ${['note','ticket'].includes(m.style)?m.style:'art'}" style="--x:${m.x};--y:${m.y};--r:${m.rotation}deg" data-magnet="${esc(m.id)}" data-note-author="${m.textAuthor==='human'?'human':m.textAuthor==='agent'?'agent':'unknown'}" aria-label="${esc(m.label)}${m.text?'：'+esc(m.text):''}" title="${esc(m.label)}">${magnetContents(m)}</button>`).join('');
+ fitDoorNotes();
  $('interior').innerHTML=Object.entries(ZONES).map(([zone,label])=>{
   const items=state.foods.filter(f=>f.zone===zone),limit=zone==='door'?3:zone==='freezer'?3:3;
   return `<section class="zone" data-zone="${zone}" aria-label="${label}"><span class="zone-label">${label}</span>${items.slice(0,limit).map(f=>`<button class="food ${selected?.id===f.id?'selected':''}" data-food="${esc(f.id)}" aria-label="${esc(f.name)}，${f.quantity}${esc(f.unit)}，${f.kind==='real'?'现实的':'想象的'}" title="${esc(f.name)}">${foodIcon(f.icon)}<span class="qty">${f.quantity}</span><span class="food-name">${esc(f.name)}</span></button>`).join('')}${!items.length?`<button class="zone-empty" data-add-zone="${zone}" aria-label="向${label}添加食物">＋</button>`:''}${items.length>limit?`<button class="zone-extra" data-show-zone="${zone}">＋${items.length-limit}</button>`:''}</section>`;
@@ -85,16 +110,18 @@ function openEditor(kind,{zone='top',id,action='take'}={}){
   $('editor-fields').innerHTML=`<p class="selected-note">${esc(item.name)} · 还有 ${item.quantity}${esc(item.unit)}</p><label for="t-qty">这次${action==='eat'?'吃':'拿'} ${esc(item.unit)}</label><input id="t-qty" name="quantity" type="number" min="0.001" max="${item.quantity}" step="any" value="${Math.min(item.quantity,1)}" required>${item.kind==='real'?'<p class="helper">会更新你的库存记录。</p>':''}`;
  }
  $('save-editor').textContent=kind==='remove'?'摘下来':kind==='take'?(action==='eat'?'吃掉了 ✓':'拿好了 ✓'):'放进去 ↗';
+ updateNoteBudget();
  $('editor').showModal();
 }
 $('editor-fields').addEventListener('click',event=>{
  const icon=event.target.closest('[data-icon]');if(icon){editor.icon=icon.dataset.icon;for(const button of document.querySelectorAll('[data-icon]')){button.classList.toggle('selected',button===icon);button.setAttribute('aria-pressed',String(button===icon));}}
- const style=event.target.closest('[data-style]');if(style){editor.style=style.dataset.style;for(const button of document.querySelectorAll('[data-style]')){button.classList.toggle('selected',button===style);button.setAttribute('aria-pressed',String(button===style));}}
+ const style=event.target.closest('[data-style]');if(style){editor.style=style.dataset.style;for(const button of document.querySelectorAll('[data-style]')){button.classList.toggle('selected',button===style);button.setAttribute('aria-pressed',String(button===style));}updateNoteBudget();}
 });
 $('editor-form').addEventListener('invalid',()=>{$('form-error').textContent='有地方填得不对，看看再试。';},true);
 $('editor-form').addEventListener('submit',async event=>{
  event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));$('save-editor').disabled=true;$('form-error').textContent='';
  try{
+  const note=editorNoteState();if(note?.error)throw new Error(note.error);
   if(editor.kind==='food')await act('fridge_store_food',{...values,quantity:Number(values.quantity),icon:editor.icon});
   else if(editor.kind==='magnet')await act('fridge_place_magnet',{...values,style:editor.style,x:.35+Math.random()*.3,y:.28+Math.random()*.45,rotation:Math.round(Math.random()*16-8)});
   else if(editor.kind==='note')await act('fridge_write_note',{id:editor.id,...values});
