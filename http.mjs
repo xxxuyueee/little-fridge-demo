@@ -5,7 +5,7 @@ import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
 import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
 const hash = value => createHash('sha256').update(value).digest();
 const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
-const assets = {'/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
+const assets = {'/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
 export function configuration(env=process.env) {
   const config={secret:env.FRIDGE_MCP_SECRET||'',password:env.FRIDGE_WEB_PASSWORD||'',origin:env.FRIDGE_PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL||'',mode:env.FRIDGE_MODE||'persistent'};
   if(!['persistent','demo'].includes(config.mode))throw new Error('FRIDGE_MODE 只能是 persistent 或 demo');
@@ -33,7 +33,7 @@ export function createFridgeServer({store,config,demo=false,demoData=false}) {
   }
   return http.createServer(async(req,res)=>{
     const json=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
-    const staticFile=async(file,type)=>{let data;try{data=await readFile(new URL(`public/${file}`,import.meta.url));}catch(error){if(error.code==='ENOENT')throw Object.assign(new Error('这里什么都没有。'),{status:404});throw error;}res.writeHead(200,{'Content-Type':type.startsWith('image/')?type:`${type}; charset=utf-8`,'Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:data);};
+    const staticFile=async(file,type)=>{let data;try{data=await readFile(new URL(`public/${file}`,import.meta.url));}catch(error){if(error.code==='ENOENT')throw Object.assign(new Error('这里什么都没有。'),{status:404});throw error;}res.writeHead(200,{'Content-Type':type.startsWith('text/')?`${type}; charset=utf-8`:type,'Cache-Control':type==='font/woff2'?'public, max-age=31536000, immutable':'no-store'});res.end(req.method==='HEAD'?undefined:data);};
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const sameOrigin=()=>demo||(req.headers.origin===config.origin&&req.headers['sec-fetch-site']!=='cross-site');
@@ -94,6 +94,11 @@ export function createFridgeServer({store,config,demo=false,demoData=false}) {
           if(data.sha256!==parsed.sha256)return json(400,{error:'请先检查备份内容，再确认导入。'});
           const restored=await store.restore(parsed.state,data.expectedRevision);
           return json(200,{ok:true,revision:restored.revision,sha256:parsed.sha256,counts:parsed.counts,message:'都留好了。原来的食物、纸条和日记已经搬进来了。'});
+        }
+        if(path==='/api/note-author'&&req.method==='POST') {
+          if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+          const data=await body(req);
+          return json(200,await store.setNoteAuthor(data.id,data.author,data.expectedRevision));
         }
         if(path==='/api/action'&&req.method==='POST') {
           if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});

@@ -17,6 +17,7 @@ globalThis.fetch=async(path,options={})=>{
   let result;
   if(path==='/api/state')result={...previewStore.snapshot(),demo:true,preview:true};
   else if(path==='/api/action'){const body=JSON.parse(options.body);result=await previewStore.perform(body.tool,body.args,'human');}
+  else if(path==='/api/note-author'){const body=JSON.parse(options.body);result=await previewStore.setNoteAuthor(body.id,body.author,body.expectedRevision);}
   else throw new Error('这只是体验版，不连接正式服务');
   return new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}});
  }catch(error){return new Response(JSON.stringify({error:error.message}),{status:400,headers:{'Content-Type':'application/json'}});}
@@ -32,6 +33,11 @@ try {
 } catch(error) {
  if(error.code!=='ENOENT')throw error;
  output=output.replace(/<img[^>]*data-brand-logo[^>]*>/g,'').replace(/<link[^>]*(?:rel="icon"|rel="apple-touch-icon")[^>]*>/g,'');
+}
+// Embed the same two local handwriting fonts for a genuinely standalone preview.
+for(const name of ['yue-hand-v1.woff2','jian-hand-v1.woff2']) {
+  const font=await readFile(new URL(`public/fonts/${name}`,import.meta.url));
+  output=output.replaceAll(`/fonts/${name}`,`data:font/woff2;base64,${font.toString('base64')}`);
 }
 await writeFile(new URL('fridge-demo.html',import.meta.url),output);
 console.log('Built fridge-demo.html. Demo changes live only until the page is reloaded.');
