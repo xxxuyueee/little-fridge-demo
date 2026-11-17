@@ -1,9 +1,11 @@
+import { createDiningTable, TABLE_TOOLS, TABLE_INSTRUCTIONS } from './dining.mjs';
 import { createTasteLab } from './taste-lab.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
 import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
+const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js','text/javascript']};
 const tasteAssets={'/taste-lab.css':['taste-lab.css','text/css'],'/taste-lab.js':['taste-lab.js','text/javascript']};
 const hash = value => createHash('sha256').update(value).digest();
 const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
@@ -16,7 +18,7 @@ export function configuration(env=process.env) {
   if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !['','/'].includes(url.pathname))throw new Error('FRIDGE_PUBLIC_ORIGIN 必须是 HTTPS 公网地址');
   config.origin=url.origin;return config;
 }
-export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab()}) {
+export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable()}) {
   if(!demo && !config)throw new Error('Missing access configuration');
   const cookieKey=demo?randomBytes(32).toString('hex'):createHash('sha256').update(`fridge-session:${config.password}`).digest('hex');
   const sign=body=>createHmac('sha256',cookieKey).update(body).digest('base64url');
@@ -52,16 +54,16 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         if(!message||Array.isArray(message)||message.jsonrpc!=='2.0'||typeof message.method!=='string'||(message.id!==undefined&&typeof message.id!=='number'&&typeof message.id!=='string'))return json(400,{error:'Invalid JSON-RPC request'});
         if(message.id===undefined){res.writeHead(202);return res.end();}
         const reply=result=>json(200,{jsonrpc:'2.0',id:message.id,result});
-        if(message.method==='initialize')return reply({protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'our-little-fridge',version:'0.1.0'},instructions:(demoData?'这是共享体验版，状态仅保存在服务器内存，服务重启会恢复示例，请勿记录重要物品或私人信息。':'')+FRIDGE_INSTRUCTIONS});
+        if(message.method==='initialize')return reply({protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'our-little-fridge',version:'0.1.0'},instructions:(demoData?'这是共享体验版，状态仅保存在服务器内存，服务重启会恢复示例，请勿记录重要物品或私人信息。':'')+FRIDGE_INSTRUCTIONS+' '+TABLE_INSTRUCTIONS});
         if(message.method==='ping')return reply({});
-        if(message.method==='tools/list')return reply({tools:TOOLS});
+        if(message.method==='tools/list')return reply({tools:[...TOOLS,...TABLE_TOOLS]});
         if(message.method==='tools/call') {
-          try {const result=await store.perform(message.params?.name,message.params?.arguments,'agent');return reply({content:[{type:'text',text:JSON.stringify(result)}],isError:false});}
+          try {const name=message.params?.name;let result;if(TABLE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱暂不启用正式餐桌。');result=await diningTable.perform(name,message.params?.arguments,'agent');}else result=await store.perform(name,message.params?.arguments,'agent');return reply({content:[{type:'text',text:JSON.stringify(result)}],isError:false});}
           catch(error){return reply({content:[{type:'text',text:error.message}],isError:true});}
         }
         return json(200,{jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not found'}});
       }
-      if((assets[path]||tasteAssets[path])&&['GET','HEAD'].includes(req.method))return staticFile(...(assets[path]||tasteAssets[path]));
+      if((assets[path]||tasteAssets[path]||tableAssets[path])&&['GET','HEAD'].includes(req.method))return staticFile(...(assets[path]||tasteAssets[path]||tableAssets[path]));
       if(path==='/login'&&req.method==='GET'){if(session(req)){res.writeHead(303,{Location:'/'});return res.end();}return staticFile('login.html','text/html');}
       if(path==='/session'&&req.method==='POST') {
         if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
@@ -75,12 +77,26 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         const value=Buffer.from(JSON.stringify({exp:now+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');
         res.setHeader('Set-Cookie',`__Host-fridge=${value}.${sign(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`);return json(200,{ok:true});
       }
-      if((path==='/'||path==='/taste-lab'||path==='/taste-lab/')&&['GET','HEAD'].includes(req.method)) {
+      if((path==='/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/')&&['GET','HEAD'].includes(req.method)) {
         if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
-        return staticFile(path==='/'?'index.html':'taste-lab.html','text/html');
+        return staticFile(path==='/'?'index.html':path.startsWith('/table')?'table.html':'taste-lab.html','text/html');
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
+        if(path.startsWith('/api/table/')) {
+          if(demo||demoData||!store.persistent)return json(403,{error:'体验冰箱不启用正式餐桌。'});
+          if(path==='/api/table/config'&&req.method==='GET')return json(200,await diningTable.config());
+          if(path==='/api/table/state'&&req.method==='GET')return json(200,await diningTable.inspect(new URL(req.url,'http://local').searchParams.get('mealId')||undefined));
+          if(path==='/api/table/backup'&&req.method==='GET'){
+            res.setHeader('Content-Disposition','attachment; filename="little-fridge-dining-table.json"');
+            return json(200,await diningTable.exportState());
+          }
+          if(path==='/api/table/action'&&req.method==='POST'){
+            if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+            const data=await body(req,4096);return json(200,await diningTable.perform(data.tool,data.args,'human'));
+          }
+          return json(404,{error:'找不到这个餐桌入口。'});
+        }
         if(path.startsWith('/api/taste-lab/')) {
           if(demo||demoData||!store.persistent)return json(403,{error:'体验冰箱不调用付费模型。请使用正式冰箱，或先看看页面示例。'});
           if(path==='/api/taste-lab/config'&&req.method==='GET')return json(200,await tasteLab.config());
@@ -126,3 +142,4 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
     }catch(error){if(!res.headersSent)json(error.status||400,{error:error.code?'没存上。再试一次？':(error.message||'没存上。再试一次？')});else res.end();}
   });
 }
+
