@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {once} from 'node:events';
+import {createStore} from '../store.mjs';
+import {createFridgeServer} from '../http.mjs';
+import {createMenuPlanner} from '../menu.mjs';
+import {createSvgLab} from '../svg-lab.mjs';
+test('menu and SVG studio coexist behind the same login without changing existing MCP or inventory',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'fridge-coexist-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const store=await createStore({directory:dir}),config={origin:'https://fridge.example',password:'web-password-with-at-least-20-characters',secret:'mcp-secret-with-at-least-32-characters'};
+ const env={FRIDGE_DATA_DIR:dir,FRIDGE_TABLE_ENABLED:'true',TASTE_DEEPSEEK_API_KEY:'menu-mock-key',SVG_LAB_ENABLED:'true',RECRAFT_API_TOKEN:'svg-mock-key'};
+ const never=async()=>{throw Error('Viewing must not call a paid model');};
+ const app=createFridgeServer({store,config,menuPlanner:createMenuPlanner({env,store,fetchImpl:never}),svgLab:createSvgLab({env,fetchImpl:never})});app.listen(0,'127.0.0.1');await once(app,'listening');t.after(()=>{app.closeAllConnections();app.close();});
+ const base='http://127.0.0.1:'+app.address().port,post=(path,body,headers={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+ for(const path of ['/api/menu/config','/api/svg-lab/config'])assert.equal((await fetch(base+path)).status,401);
+ const login=await post('/session',{password:config.password},{origin:config.origin}),cookie=login.headers.get('set-cookie').split(';')[0],headers={cookie};
+ for(const path of ['/table/','/svg-lab/','/menu-ui.js','/svg-lab.js'])assert.equal((await fetch(base+path,{headers})).status,200);
+ const homepage=await (await fetch(base+'/',{headers})).text();assert.match(homepage,/href="\/table\/#menu-title"/);assert.match(homepage,/href="\/svg-lab\/"/);
+ assert.equal((await (await fetch(base+'/api/menu/config',{headers})).json()).ready,true);assert.equal((await (await fetch(base+'/api/svg-lab/config',{headers})).json()).ready,true);
+ const result=await (await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+config.secret})).json();
+ for(const name of ['fridge_inspect','table_serve','menu_suggest'])assert.ok(result.result.tools.some(t=>t.name===name));
+ assert.equal(store.snapshot().revision,0);assert.equal((await fetch(base+'/health')).status,200);
+});

@@ -172,7 +172,11 @@ async function finishDrag(event){
 $('magnets').addEventListener('pointerup',finishDrag);$('magnets').addEventListener('pointercancel',finishDrag);
 $('logout').onclick=async()=>{try{await request('/api/logout',{});location.assign('/login');}catch(error){toast(error.message);}};
 $('interior').inert=true;
+if(location.hash==='#inside')setView('inside');
+window.addEventListener('hashchange',()=>{if(location.hash==='#inside')setView('inside');});
 await refresh(true);setInterval(()=>{if(!document.hidden&&!drag)refresh();},4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 
 document.addEventListener('fridge:restored',()=>refresh(true));
+
+
