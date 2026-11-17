@@ -1,3 +1,4 @@
+import { noteWritingError } from './public/note-policy.js';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -28,9 +29,9 @@ export const TOOLS = [
   { name: 'fridge_store_food', description: '放一样东西进冰箱。指定名字、数量、单位、分区、图案、类型（现实/想象），可选备注和日期。real 记录现实库存，imagined 用来一起过日子，不会自动购物或改变现实物品。', inputSchema: { ...schema({ name: str('食物名',60), quantity: qty, unit:str('如盒、个、瓶',12), zone:{type:'string',enum:Object.keys(ZONES)}, kind:{type:'string',enum:['real','imagined']}, icon:{type:'string',enum:FOOD_ICONS}, expiresOn: str('可选保质期 YYYY-MM-DD',10), note:str('可选物品说明',240) }), required:['name','quantity','unit','zone','kind','icon'] } },
   { name:'fridge_take_food', description:'按 ID 拿走或吃掉指定数量。不能超过剩余数量。全部拿完后该条目消失。现实食物只更新库存记录。', inputSchema:{...schema({id:idSchema,quantity:qty,action:{type:'string',enum:['take','eat']}}),required:['id','quantity']} },
   { name:'fridge_move_food', description:'按 ID 把一样食物移到另一个分区。', inputSchema:{...schema({id:idSchema,zone:{type:'string',enum:Object.keys(ZONES)}}),required:['id','zone']} },
-  { name:'fridge_place_magnet', description:'在门上贴一枚新的。选样式和名字，可选文字。x/y 是门面从左到右、从上到下的相对位置，范围 0.12–0.88；可选 rotation 角度。',inputSchema:{...schema({label:str('冰箱贴名字',40),text:str('留言或纪念内容',160),style:{type:'string',enum:MAGNET_STYLES},x:{type:'number',minimum:0.12,maximum:0.88},y:{type:'number',minimum:0.12,maximum:0.88},rotation:{type:'number',minimum:-25,maximum:25}}),required:['label','style']} },
+  { name:'fridge_place_magnet', description:'在门上贴一枚新的。选样式和名字，可选文字。note 小纸条的显示文字（text 为空时为 label）最多 40 字，含标点、换行和 emoji；排版按每行 8 字、最多 5 行预留，请少换行。x/y 是门面从左到右、从上到下的相对位置，范围 0.12–0.88；可选 rotation 角度。',inputSchema:{...schema({label:str('冰箱贴名字',40),text:str('留言或纪念内容',160),style:{type:'string',enum:MAGNET_STYLES},x:{type:'number',minimum:0.12,maximum:0.88},y:{type:'number',minimum:0.12,maximum:0.88},rotation:{type:'number',minimum:-25,maximum:25}}),required:['label','style']} },
   { name:'fridge_move_magnet',description:'调整冰箱贴在门上的位置。也可用 rotation 旋转。',inputSchema:{...schema({id:idSchema,x:{type:'number',minimum:0.12,maximum:0.88},y:{type:'number',minimum:0.12,maximum:0.88},rotation:{type:'number',minimum:-25,maximum:25}}),required:['id','x','y']} },
-  { name:'fridge_write_note',description:'修改已有冰箱贴的文字或名字。如果仅改名字，请把原文字保留在 text 中传入。',inputSchema:{...schema({id:idSchema,text:str('新的留言',160),label:str('可选新名字',40)}),required:['id','text']} },
+  { name:'fridge_write_note',description:'修改已有冰箱贴的文字或名字。note 小纸条的新文字最多 40 字，含标点、换行和 emoji；每行 8 字、最多 5 行的排版预算，请少换行。旧长便签可原文保留。若仅改名字，请把原文字保留在 text 中传入。',inputSchema:{...schema({id:idSchema,text:str('新的留言',160),label:str('可选新名字',40)}),required:['id','text']} },
   { name:'fridge_remove_magnet',description:'从门上摘掉一枚。日记记录保留，但不再显示在门上。',inputSchema:{...schema({id:idSchema}),required:['id']} }
 ];
 export function initialState(demo = false) {
@@ -153,12 +154,14 @@ export async function createStore({directory, demo = false} = {}) {
         case 'fridge_place_magnet': {
           if(next.magnets.length>=40) throw new Error('门上贴满了，最多 40 枚。摘一个再贴。');
           item={id:randomUUID(),label:text(args.label,'冰箱贴名字',40),text:args.text===undefined?'':text(args.text,'留言',160,false),style:choice(args.style,MAGNET_STYLES,'样式'),x:number(args.x??0.5,'横向位置',0.12,0.88),y:number(args.y??0.5,'纵向位置',0.12,0.88),rotation:number(args.rotation??0,'角度',-25,25),textAuthor:actor==='human'?'human':'agent'};
+          if(item.style==='note'){const error=noteWritingError(item.text||item.label);if(error)throw new Error(error);}
           next.magnets.push(item);message=`在门上贴了「${item.label}」${item.text?`，写着：${item.text}`:'。'}`; break;
         }
         case 'fridge_move_magnet': item=magnet(); item.x=number(args.x,'横向位置',0.12,0.88);item.y=number(args.y,'纵向位置',0.12,0.88);if(args.rotation!==undefined)item.rotation=number(args.rotation,'角度',-25,25);message=`挪了挪「${item.label}」的位置。`;break;
         case 'fridge_write_note': {
           item=magnet();const previousWriting=item.text||item.label;
           item.text=text(args.text,'留言',160,false);if(args.label!==undefined)item.label=text(args.label,'名字',40);
+          if(item.style==='note'&&(item.text||item.label)!==previousWriting){const error=noteWritingError(item.text||item.label);if(error)throw new Error(error);}
           if((item.text||item.label)!==previousWriting)item.textAuthor=actor==='human'?'human':'agent';
           message=item.text?`在「${item.label}」上写了：${item.text}`:`把「${item.label}」上的字擦掉了。`;break;
         }

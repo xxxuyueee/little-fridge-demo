@@ -2,11 +2,12 @@
 // It contains no real data, server credentials or connection to a deployed fridge.
 import { readFile, writeFile } from 'node:fs/promises';
 const read=file=>readFile(new URL(file,import.meta.url),'utf8');
-const [html,css,icons,app,store]=await Promise.all(['public/index.html','public/style.css','public/icons.js','public/app.js','store.mjs'].map(read));
+const [html,css,icons,app,store,policy]=await Promise.all(['public/index.html','public/style.css','public/icons.js','public/app.js','store.mjs','public/note-policy.js'].map(read));
 const cleanStore=store.replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const cleanIcons=icons.replace(/^export /gm,'');
 const cleanApp=app.replace(/^import .*;\n/gm,'');
 const script=`
+${policy.replace(/^export /gm,'')}
 const previewStore=await(async()=>{
  const randomUUID=()=>crypto.randomUUID();
  ${cleanStore}
