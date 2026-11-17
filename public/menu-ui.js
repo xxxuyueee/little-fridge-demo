@@ -14,7 +14,7 @@ function controls(){
 function renderFoods(){
  const host=$('menu-foods');host.replaceChildren();const matching=foods.filter(f=>f.kind===$('menu-kind').value);
  for(const f of matching){const label=node('label'),check=node('input');check.type='checkbox';check.name='food';check.value=f.id;check.checked=!!pending?.foodIds.includes(f.id);label.append(check,document.createTextNode(`${f.name} · ${f.quantity}${f.unit}${f.expiresOn?' · 标注 '+f.expiresOn:''}`));host.append(label);}
- if(!matching.length)host.append(node('p','这一类还没有食材，先回冰箱放一点吧。','helper'));controls();
+ if(!matching.length)host.append(node('p',"这一类还是空的，先回冰箱放点东西。",'helper'));controls();
 }
 async function getFoods(){const source=window.MENU_PREVIEW?{foods:window.MENU_PREVIEW.foods}:await api('/api/state');foods=source.foods;renderFoods();}
 async function history(){
@@ -29,7 +29,7 @@ function renderPlan(){
  const card=node('article',undefined,'menu-recipe');card.append(node('span',plan.request.kind==='real'?'现实食材 · 菜品建议':'想象食材 · 菜品建议','draft'),node('h3',s.name));
  card.append(node('p',s.foodIds.map(id=>plan.foods.find(f=>f.id===id)?.name||'食材').join('、')),node('p',s.reason,'helper'),node('p','建议做法：'+s.method,'recipe'),node('p','建议调味：'+s.seasoning,'helper'));
  const b=node('button','填入上菜表单 ↗');b.type='button';b.onclick=async()=>{b.disabled=true;try{
- const result=window.MENU_PREVIEW?{draft:{name:s.name,ingredients:s.foodIds.map(id=>plan.foods.find(f=>f.id===id).name).join('、'),seasoning:s.seasoning,method:s.method},kind:plan.request.kind,notice:'这是建议做法，还不是实际烹饪记录。请确认后再端上桌。',inventoryChanged:false}:await action('menu_prepare',{id:plan.id,index});
+ const result=window.MENU_PREVIEW?{draft:{name:s.name,ingredients:s.foodIds.map(id=>plan.foods.find(f=>f.id===id).name).join('、'),seasoning:s.seasoning,method:s.method},kind:plan.request.kind,notice:"这只是建议，还没下锅。确认了再端上桌。",inventoryChanged:false}:await action('menu_prepare',{id:plan.id,index});
  document.dispatchEvent(new CustomEvent('menu-draft-ready',{detail:result,cancelable:true}));
  }catch(e){error(e);}finally{b.disabled=false;}};card.append(b);host.append(card);
  }
@@ -53,7 +53,7 @@ $('menu-form').onsubmit=async event=>{
 };
 async function boot(){
  if(pending){$('menu-kind').value=pending.kind;$('menu-preference').value=pending.preference;$('menu-seasoning').value=pending.seasoning;}
- if(window.MENU_PREVIEW){$('menu-connection').textContent='本地示例：可以选建议填入表单，不调用模型。';await getFoods();plan=window.MENU_PREVIEW.plan;await history();renderPlan();return;}
+ if(window.MENU_PREVIEW){$('menu-connection').textContent="本地示例，可以选建议填进表单，不花钱。";await getFoods();plan=window.MENU_PREVIEW.plan;await history();renderPlan();return;}
  try{const config=await api('/api/menu/config');ready=config.ready;$('menu-connection').textContent=config.message;if(ready){await getFoods();await history();if(pending)try{await readPlan(pending.requestId);}catch(e){if(e.status!==404)throw e;}}}catch(e){error(e);}controls();
 }
 boot();

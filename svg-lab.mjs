@@ -8,7 +8,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 export const SVG_MODELS={styles:{model:'recraftv4_styles_vector',family:'styles',label:'V4 Styles Vector',units:50,reference:true},standard:{model:'recraftv4_1_vector',family:'v41',label:'V4.1 Vector',units:80,reference:false},pro:{model:'recraftv4_styles_pro_vector',family:'styles',label:'V4 Styles Pro Vector',units:120,reference:true}};
 export const SVG_BUDGET_UNITS=5000;
 function reference(data){
- if(!data)return null;if(typeof data!=='string'||data.length>2800000)throw fail(400,'参考图请控制在 2 MB 以内。');const match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);if(!match)throw fail(400,'只接受本地 PNG、JPEG 或 WebP 参考图。');
+ if(!data)return null;if(typeof data!=='string'||data.length>2800000)throw fail(400,"参考图控制在 2 MB 以内。");const match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);if(!match)throw fail(400,"只接受 PNG、JPEG 或 WebP。");
  const bytes=Buffer.from(match[2],'base64');if(bytes.length>2*1024*1024||bytes.toString('base64')!==match[2])throw fail(400,'参考图文件不完整或太大。');
  const valid=match[1]==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):match[1]==='jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP';if(!valid)throw fail(400,'参考图格式与文件内容不一致。');return {hash:hash(data),data};
 }

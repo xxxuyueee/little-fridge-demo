@@ -10,10 +10,10 @@ const minute=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
 export const PUSH_DEFAULTS={enabled:true,bell:true,notes:false,dishes:false,expiry:false,feeding:false,quiet:true,quietStart:'22:00',quietEnd:'08:00',expiryTime:'10:00',expiryDays:2,breakfast:'08:30',dinner:'18:30'};
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 export const PUSH_TOOLS=[
- {name:'fridge_ring_bell',description:'主动给已开启门铃的设备发送固定的回家通知。无正文，无日记内容。新 requestId 为 UUID，重试沿用原编号；遵守设备免打扰与频率上限。返回 accepted 仅表示推送服务接受，不保证送达。',inputSchema:schema({requestId:{type:'string',format:'uuid'}},['requestId'])},
- {name:'pet_feed',description:'记录小苔已喂早餐或晚餐，按 Irvine 当地日期保存；取消这顿饭之后的提醒。重试沿用 requestId。不自动扣食物库存。',inputSchema:schema({requestId:{type:'string',format:'uuid'},slot:{type:'string',enum:['breakfast','dinner']}},['requestId','slot'])}
+ {name:'fridge_ring_bell',description:"给已开启门铃的设备发送固定的回家通知。无正文，无日记内容。requestId 用新 UUID，重试沿用原编号；遵守免打扰和频率上限。返回 accepted 只表示推送服务接受，不保证送达。",inputSchema:schema({requestId:{type:'string',format:'uuid'}},['requestId'])},
+ {name:'pet_feed',description:"记录小苔已喂早餐或晚餐，按 Irvine 当地日期保存；取消这顿饭之后的提醒。重试沿用 requestId。不扣食物库存。",inputSchema:schema({requestId:{type:'string',format:'uuid'},slot:{type:'string',enum:['breakfast','dinner']}},['requestId','slot'])}
 ];
-export const PUSH_INSTRUCTIONS='通知仅在设备主动订阅并开启相应分类时发送，遵守免打扰。fridge_ring_bell 只发送固定回家提示，不发送自定义正文或日记。推送可能延迟，不保证收件人已看到。pet_feed 是喂食记录，不是实际喂食；必须确认已经喂过才调用。';
+export const PUSH_INSTRUCTIONS="通知只在设备主动订阅并开启对应分类时发送，遵守免打扰。fridge_ring_bell 只发固定回家提示，不发自定义正文或日记。推送可能延迟，不保证对方看到了。pet_feed 是喂食记录，不是实际喂食；必须确认已经喂过才调用。";
 export function validEndpoint(value){
  if(typeof value!=='string'||value.length>3000)throw fail(400,'推送订阅地址不对。');let u;try{u=new URL(value);}catch{throw fail(400,'推送订阅地址不对。');}
  const h=u.hostname,allowed=['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'].includes(h)||h.endsWith('.push.apple.com')||h.endsWith('.notify.windows.com');
@@ -24,7 +24,7 @@ function subscription(raw){if(!raw||typeof raw!=='object')throw fail(400,'请从
 function preferences(raw){if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==Object.keys(PUSH_DEFAULTS).length||Object.keys(raw).some(k=>!Object.hasOwn(PUSH_DEFAULTS,k)))throw fail(400,'通知设置字段不对。');for(const k of ['enabled','bell','notes','dishes','expiry','feeding','quiet'])if(typeof raw[k]!=='boolean')throw fail(400,'通知开关不对。');for(const k of ['quietStart','quietEnd','expiryTime','breakfast','dinner'])if(!time(raw[k]))throw fail(400,'请用 HH:MM 设置提醒时间。');if(!Number.isInteger(raw.expiryDays)||raw.expiryDays<0||raw.expiryDays>7)throw fail(400,'日期提醒提前天数应为 0–7。');return structuredClone(raw);}
 function local(now){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now)).map(p=>[p.type,p.value]));return {day:`${parts.year}-${parts.month}-${parts.day}`,minute:Number(parts.hour)*60+Number(parts.minute)};}
 function quiet(p,m){if(!p.quiet||p.quietStart===p.quietEnd)return false;const a=minute(p.quietStart),b=minute(p.quietEnd);return a<b?m>=a&&m<b:m>=a||m<b;}
-const bodies={bell:'涧给你留了消息，回家看看。',notes:'门上有新的心意，回家看看。',dishes:'餐桌有新菜了，给你留着呢。',expiry:'冰箱里有食物快到标注日期了，打开看看。',feeding:'到小苔的饭点了。喂过的话，记得留个记录。',test:'通知接好了。欢迎回家 🤍'};
+const bodies={bell:"他给你留了消息。回家看看。",notes:"门上多了一点心意。",dishes:"桌上有新菜，给你留着呢。",expiry:"冰箱里有东西快到日期了，看看。",feeding:"小苔的饭点到了。喂过了记得记一下。",test:'通知接好了。欢迎回家 🤍'};
 const paths={bell:'/',notes:'/',dishes:'/table/',expiry:'/#inside',feeding:'/notifications/#feeding',test:'/notifications/'};
 export function createPush({env=process.env,store,send=webpush.sendNotification.bind(webpush),now=()=>Date.now()}={}){
  const enabled=env.FRIDGE_PUSH_ENABLED==='true'&&!!env.FRIDGE_DATA_DIR,folder=env.FRIDGE_DATA_DIR&&join(env.FRIDGE_DATA_DIR,'push'),file=folder&&join(folder,'state.json'),keyFile=folder&&join(folder,'vapid.json');let state,keys,loading,queue=Promise.resolve();
@@ -45,7 +45,7 @@ export function createPush({env=process.env,store,send=webpush.sendNotification.
  // Durable at-most-once attempts: reserve before network; crashes and unknown outcomes never replay automatically.
  async function deliver(type,eventId,{only,force=false}={}){await load();return serial(async()=>{
  const next=structuredClone(state),stamp=new Date(now()).toISOString(),m=local(now()).minute,targets=[],counts={accepted:0,failed:0,expired:0,skipped:0};
- if(['bell','test'].includes(type)){const globalKey='event:'+type+':'+eventId;if(next.receipts.some(r=>r.key===globalKey))return {...counts,duplicate:true};if(next.receipts.length>=9900)throw fail(429,'通知记录已满。');if(type==='bell'&&next.receipts.filter(r=>r.key.startsWith('event:bell:')&&now()-Date.parse(r.at)<3600000).length>=6)throw fail(429,'一小时最多按 6 次门铃，歇一会儿。');next.receipts.push({key:globalKey,at:stamp,status:'reserved'});}
+ if(['bell','test'].includes(type)){const globalKey='event:'+type+':'+eventId;if(next.receipts.some(r=>r.key===globalKey))return {...counts,duplicate:true};if(next.receipts.length>=9900)throw fail(429,'通知记录已满。');if(type==='bell'&&next.receipts.filter(r=>r.key.startsWith('event:bell:')&&now()-Date.parse(r.at)<3600000).length>=6)throw fail(429,"一小时最多 6 次门铃，歇一会儿。");next.receipts.push({key:globalKey,at:stamp,status:'reserved'});}
  if(type==='feeding'&&next.feeds.some(f=>f.day+'-'+f.slot===eventId))return {...counts,alreadyFed:true};
  // Keep 90 days of receipts. Daily quotas are retained; full ledgers fail closed.
  next.receipts=next.receipts.filter(r=>now()-Date.parse(r.at)<90*86400000);

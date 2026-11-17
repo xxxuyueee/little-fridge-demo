@@ -18,12 +18,12 @@ function showError(message){$('form-error').textContent=message;}
 function setBusy(value){busy=value;$('generate').disabled=value||!ready;$('generate').firstElementChild.textContent=value?'正在准备这一桌…':'端上来尝尝';$('dish-form').setAttribute('aria-busy',String(value));for(const el of $('dish-form').querySelectorAll('input,textarea'))el.disabled=value;for(const b of document.querySelectorAll('[data-preset]'))b.disabled=value;$('sample').disabled=value;}
 async function api(path,data){
  const response=await fetch('/api/taste-lab/'+path,{method:data?'POST':'GET',credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},...(data?{body:JSON.stringify(data)}:{})});
- if(response.status===401){ready=false;setBusy(false);throw Error('先回冰箱开门，再从页面底部进入餐桌试吃。');}
- let result;try{result=await response.json();}catch{throw Error('暂时没连上，请稍后从下面的记录查看；不要反复新建试吃。');}
+ if(response.status===401){ready=false;setBusy(false);throw Error("先回冰箱开门，再从底部进来。");}
+ let result;try{result=await response.json();}catch{throw Error("没连上。稍后从下面的记录看，不用重新开。");}
  if(!response.ok)throw Error(result.error||'这一桌暂时没做好，稍后再看看。');return result;
 }
 async function refreshConfig(){
- if(preview){$('connection').textContent='独立流程预览 · 下方是手写示例，不调用模型、不保存，也没有真实耗时或费用。';return;}
+ if(preview){$('connection').textContent="本地预览 · 手写示例，不调用模型，不保存，不花钱。";return;}
  const config=await api('config');ready=config.ready;
  $('connection').textContent=ready?`餐桌准备好了 · 本次会让 ${config.configuredCount} 家模型各写一份，匿名端上来。`:config.message;
  $('quota').textContent=ready?`今天已用 ${config.usedCalls} / ${config.dailyLimit} 次模型调用。每桌 ${config.configuredCount} 次；失败或超时也计入，UTC 零点重置。`:'';
@@ -37,7 +37,7 @@ function renderRound(round){
  current=round;$('copy-status').textContent='';$('cards').replaceChildren();$('result').hidden=true;
  $('tasting-title').textContent=round.dish.name;$('round-badge').hidden=false;$('round-badge').textContent=round.sample?'手写示例':round.revealed?'已揭晓':'盲尝中';
  $('tasting-status').hidden=round.status==='complete';
- $('tasting-status').textContent=round.status==='interrupted'?'上次试吃在重启时中断了。不会自动重试或重复计费；如需再试，请主动开始新一轮。':'这一桌还在准备。稍后点下面的记录查看，不需要重新上菜。';
+ $('tasting-status').textContent=round.status==='interrupted'?"上次被重启打断了。不会自动重试或重复扣费。想再试的话，开一轮新的。":"还在准备。稍后从下面的记录看，不用重新上菜。";
  for(const entry of round.entries){
   const card=document.createElement('article');card.className='taste-card'+(round.choice===entry.id?' chosen':'');
   card.innerHTML=`<div class="card-top"><span class="card-letter">${esc(entry.slot)}</span><span class="card-label">${round.revealed?esc(entry.label):'先尝，再揭晓'}</span></div><p class="taste-writing"></p>`;
@@ -54,11 +54,11 @@ function renderRound(round){
  }
  if(round.revealed){
   $('result').hidden=false;const winner=round.entries.find(e=>e.id===round.choice);
-  $('result').textContent=round.sample?'这一桌是手写示例，只用来体验比较和揭晓流程。正式结果需要配置 API Key 后实际生成。':`${round.choice==='none'?'这一桌没有选出喜欢的一份。':'这一桌，你更喜欢 '+(winner?.label||'这份')+' 的描写。'}\n耗时是后端发出请求到收到完整响应的时间。费用按返回用量和参考单价估算，未计入用量未知的失败请求；实际账单以上游平台为准。`;
+  $('result').textContent=round.sample?"这是手写示例，只是体验流程。正式试吃需要配好 API Key。":`${round.choice==='none'?'这一桌没有选出喜欢的一份。':'这一桌，你更喜欢 '+(winner?.label||'这份')+' 的描写。'}\n耗时是后端发出请求到收到完整响应的时间。费用按返回用量和参考单价估算，未计入用量未知的失败请求；实际账单以上游平台为准。`;
  }
  $('round-actions').hidden=round.status!=='complete';$('skip').hidden=round.revealed;
  $('copy').disabled=!round.entries.some(e=>e.status==='ok');
- if(round.status==='complete'&&!round.entries.some(e=>e.status==='ok')){$('tasting-status').hidden=false;$('tasting-status').textContent='这一桌没能端上来。请检查平台余额、模型权限和 API 配置；不会自动重试。';}
+ if(round.status==='complete'&&!round.entries.some(e=>e.status==='ok')){$('tasting-status').hidden=false;$('tasting-status').textContent="这一桌没端上来。检查平台余额、权限和 API 配置。不会自动重试。";}
 }
 async function chooseEntry(id){
  if(choosing||busy||!current)return;choosing=true;const round=current;
@@ -74,7 +74,7 @@ $('dish-form').addEventListener('submit',async event=>{
  try{
   const round=await api('compare',{requestId:id,...dish});renderRound(round);
   if(round.status==='complete'||round.status==='interrupted')requestDraft=null;
- }catch(error){showError(error.message+' 如果网络中断，使用同一份资料再次点击会先找回这一桌。');}
+ }catch(error){showError(error.message+"断线后用同一份资料再点，会先找回这一桌。");}
  finally{setBusy(false);try{await refreshConfig();}catch{/* keep the original error visible */}}
 });
 for(const button of document.querySelectorAll('[data-preset]'))button.onclick=()=>{if(!busy)setDish(presets[button.dataset.preset]);};

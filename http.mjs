@@ -167,7 +167,7 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
           return json(404,{error:'找不到这个餐桌入口。'});
         }
         if(path.startsWith('/api/taste-lab/')) {
-          if(demo||demoData||!store.persistent)return json(403,{error:'体验冰箱不调用付费模型。请使用正式冰箱，或先看看页面示例。'});
+          if(demo||demoData||!store.persistent)return json(403,{error:"体验版不调用付费模型。用正式冰箱，或者先看看示例。"});
           if(path==='/api/taste-lab/config'&&req.method==='GET')return json(200,await tasteLab.config());
           if(path==='/api/taste-lab/round'&&req.method==='GET')return json(200,await tasteLab.get(new URL(req.url,'http://local').searchParams.get('id')));
           if(req.method==='POST'){
