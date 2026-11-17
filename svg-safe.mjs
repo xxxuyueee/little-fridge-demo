@@ -4,6 +4,10 @@ const tags=new Set(['svg','g','path','rect','circle','ellipse','line','polyline'
 const attrs=new Set(['id','class','version','baseProfile','enable-background','viewBox','width','height','x','y','x1','x2','y1','y2','cx','cy','r','rx','ry','d','points','transform','fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','opacity','fill-opacity','stroke-opacity','clip-path','mask','gradientUnits','gradientTransform','spreadMethod','offset','stop-color','stop-opacity','preserveAspectRatio','maskUnits','maskContentUnits','clipPathUnits','vector-effect','color','display','visibility']);
 const paints=new Set(['fill','stroke','stop-color','color']);
 const css=new Set(['fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','opacity','fill-opacity','stroke-opacity','clip-path','mask','stop-color','stop-opacity','color','display','visibility']);
+// Standard static display/visibility keywords cannot load resources or execute code.
+const globals=['inherit','initial','unset','revert','revert-layer'];
+const displays=new Set([...globals,'none','inline','block','inline-block','contents','flow-root','list-item','inline-table','table','table-row-group','table-header-group','table-footer-group','table-row','table-column-group','table-column','table-cell','table-caption','flex','inline-flex','grid','inline-grid','run-in','compact','marker']);
+const visibilities=new Set([...globals,'hidden','visible','collapse']);
 const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 function bad(code,symbol){const error=new Error('SVG check failed');error.svgReason={code};if(typeof symbol==='string'&&/^[A-Za-z_][\w:.-]{0,60}$/.test(symbol))error.svgReason.symbol=symbol;throw error;}
 function value(name,raw){
@@ -12,8 +16,8 @@ function value(name,raw){
  if(paints.has(name)&&!(/^(?:none|transparent|currentColor|[a-zA-Z]+|#[\da-fA-F]{3,8}|rgba?\([\d\s.,%+eE/\-]+\)|hsla?\([\d\s.,%+eE/\-]+\)|url\(#[\w:.-]+\))$/.test(v)))bad('PAINT',name);
  if(['clip-path','mask'].includes(name)&&!/^url\(#[\w:.-]+\)$/.test(v)&&v!=='none')bad('REFERENCE',name);
  if(/url\s*\(/i.test(v)&&!/^url\(#[\w:.-]+\)$/.test(v))bad('REFERENCE',name);
- if(name==='display'&&!['none','inline'].includes(v))bad('VALUE',name);
- if(name==='visibility'&&!['hidden','visible','collapse'].includes(v))bad('VALUE',name);
+ if(name==='display'&&!displays.has(v))bad('VALUE',name);
+ if(name==='visibility'&&!visibilities.has(v))bad('VALUE',name);
  return v;
 }
 function declarations(source){

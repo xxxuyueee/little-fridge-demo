@@ -110,3 +110,19 @@ test('legacy failed round can import originals without spending; invalid imports
  const imported=await legacy.recover({id:r.id,files:[Buffer.from(rawSvg).toString('base64')]});assert.equal(imported.status,'partial');assert.equal(imported.sources[0].origin,'upload');assert.equal(imported.accountedUnits,105);assert.equal((await legacy.config()).usedUnits,105);assert.equal(calls,1);
  const reload=createSvgLab({...f});assert.equal((await reload.get(r.id)).sources[0].origin,'upload');
 });
+
+test('standard SVG display values work in attributes, inline styles and class rules',()=>{
+ for(const display of ['block','inline','none','inline-block','inherit','initial','unset','revert','revert-layer','table','inline-table','flex','grid']){
+  for(const source of ['<svg display="'+display+'"><path d="M0 0"/></svg>','<svg><g style="display:'+display+'"><path d="M0 0"/></g></svg>','<svg><style>.art{display:'+display+'}</style><path class="art" d="M0 0"/></svg>'])assert.ok(safeSvg(source).includes(display));
+ }
+ assert.match(safeSvg('<svg visibility="inherit"/>'),/visibility="inherit"/);
+ for(const display of ['url(https://evil.example)','expression(alert(1))','unknown','block!important','block;fill:red'])assert.throws(()=>safeSvg('<svg display="'+display+'"/>'));
+ assert.throws(()=>safeSvg('<svg><style>.a{display:block;background:url(https://evil.example)}</style></svg>'));
+});
+test('previously rejected display export recovers from saved sources without another paid call',async t=>{
+ const f=await fixture(t);let calls=0;const exported='<svg xmlns="http://www.w3.org/2000/svg" display="block"><style>.st0{display:inherit;fill:#abc}</style><path class="st0" d="M0 0L10 10"/></svg>';
+ const lab=createSvgLab({...f,fetchImpl:async()=>{calls++;return answer({data:[0,1].map(()=>({b64_json:Buffer.from(exported).toString('base64')}))});}}),r=await lab.generate(request());assert.equal(r.status,'ready');
+ // Model the previous checker's failure while retaining its already saved originals and bill.
+ const file=join(f.dir,'svg-lab','state.json'),state=JSON.parse(await readFile(file));state.rounds[0].images=[];state.rounds[0].status='failed';state.rounds[0].error='检查 SVG未通过（VALUE / display）。';await writeFile(file,JSON.stringify(state));
+ const restarted=createSvgLab({...f,fetchImpl:async()=>{calls++;throw Error('Must never generate during recovery');}}),recovered=await restarted.recover({id:r.id});assert.equal(recovered.status,'ready');assert.equal(recovered.images.length,2);assert.equal(recovered.error,undefined);assert.equal(recovered.accountedUnits,105);assert.equal((await restarted.config()).usedUnits,105);assert.equal(calls,1);assert.match((await restarted.image(r.id,0)).toString(),/display="block"/);
+});
