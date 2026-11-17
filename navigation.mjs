@@ -19,6 +19,17 @@ export function navIcon(key){return `<svg viewBox="0 0 24 24" fill="none" stroke
 export function renderHouseNav(active){const link=item=>`<a class="house-entry${active===item.key?' is-current':''}" href="${item.href}"${active===item.key?' aria-current="page"':''}>${navIcon(item.key)}<span>${item.label}</span></a>`;
  return `<!-- house-nav:start --><nav class="house-nav" aria-label="家里的位置"><div class="house-nav-grid">${NAV_ITEMS.map(link).join('')}<details class="house-tools${TOOL_ITEMS.some(i=>i.key===active)?' is-current':''}"><summary class="house-entry">${navIcon('tools')}<span>工具间</span></summary><div class="house-tools-panel">${TOOL_ITEMS.map(link).join('')}</div></details></div></nav><!-- house-nav:end -->`;}
 
-export function renderHouseHeader(actions=''){
- return `<header class="house-header"><div class="house-header-inner"><a class="house-brand" href="/" aria-label="我们的小冰箱首页"><svg viewBox="0 0 24 30" aria-hidden="true" focusable="false"><rect x="3" y="1" width="18" height="27" rx="5"/><path d="M3 11h18M7 6v2m0 8v5"/></svg><span class="house-brand-name">little fridge<span class="house-brand-dot">.</span></span></a>${actions}</div></header>`;
+export const PAGE_BRANDS={
+ fridge:{name:'little fridge',label:'冰箱'},
+ table:{name:'little table',label:'餐桌'},
+ corner:{name:'little corner',label:'涧的角落'},
+ bell:{name:'little bell',label:'门铃与提醒'},
+ taste:{name:'little taste',label:'餐桌试吃'},
+ draw:{name:'little studio',label:'图案试画'},
+ touch:{name:'little touch',label:'触感测试'}
+};
+export function renderHouseHeader(active='fridge',actions=''){
+ const brand=PAGE_BRANDS[active]||PAGE_BRANDS.fridge;
+ const icon=active==='fridge'?'<svg viewBox="0 0 24 30" aria-hidden="true" focusable="false"><rect x="3" y="1" width="18" height="27" rx="5"/><path d="M3 11h18M7 6v2m0 8v5"/></svg>':navIcon(active);
+ return `<header class="house-header" data-page-brand="${active}"><div class="house-header-inner"><a class="house-brand" href="/" aria-label="${brand.label}，回到小冰箱">${icon}<span class="house-brand-name">${brand.name}<span class="house-brand-dot">.</span></span></a>${actions}</div></header>`;
 }

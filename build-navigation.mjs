@@ -5,7 +5,7 @@ for(const [file,key]of Object.entries(pages)){const url=new URL('public/'+file,i
  if(!html.includes('href="/navigation.css"'))html=html.replace('</head>','<link rel="stylesheet" href="/navigation.css"></head>');
  html=html.replace(/<header\b[^>]*>([\s\S]*?)<\/header>/,(_,inside)=>{
  const actions=inside.match(/<div class="header-right">[\s\S]*?<\/div>/)?.[0]||(inside.includes('FEEL A LITTLE')?'<span class="house-header-caption">FEEL A LITTLE</span>':'');
- return renderHouseHeader(actions)+renderHouseNav(key);
+ return renderHouseHeader(key,actions)+renderHouseNav(key);
  });
  // Give every page the same viewport-wide header, including pages whose original header lived inside main.
  if(/<body>\s*<main>\s*<header/.test(html)){
