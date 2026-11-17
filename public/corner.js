@@ -11,7 +11,7 @@ async function weather(){try{const w=await api('/api/corner/weather');if(!w.avai
 $('visit').onclick=async()=>{if(saving)return;saving=true;$('visit').disabled=true;$('error').textContent='';try{
  if(!pending){pending=crypto.randomUUID();sessionStorage.setItem(key,pending);}const state=await api('/api/corner/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:pending})});render(state);pending=null;try{sessionStorage.removeItem(key);}catch{}$('visit-status').textContent='🤍 留好了。来访时间按 Irvine 当地时间显示。';
  }catch(e){$('error').textContent=e.message+' 重试会沿用同一次来访。';}finally{saving=false;$('visit').disabled=false;}};
-function toggle(){lamp=!lamp;$('lamp-light').style.display=lamp?'':'none';$('lamp-toggle').textContent=lamp?'关灯':'开灯';$('lamp-toggle').setAttribute('aria-pressed',String(lamp));$('lamp-status').textContent=lamp?'灯亮着。':'灯关好了。';}
+function toggle(){lamp=!lamp;$('lamp-light').style.display=lamp?'':'none';$('lamp-toggle').checked=lamp;$('lamp-status').textContent=lamp?'灯亮着。':'灯关好了。';}
 $('diary-door').onclick=()=>$('visit').click();$('diary-door').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('visit').click();}};
 $('lamp-toggle').onclick=toggle;$('lamp').onclick=toggle;$('lamp').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}};
 async function refreshVisits(){try{render(await api('/api/corner/state'));$('visit').disabled=false;}catch(e){$('error').textContent=e.message;}}
