@@ -1,3 +1,5 @@
+import {createCorner,CORNER_TOOLS,CORNER_INSTRUCTIONS} from './corner.mjs';
+import {createWeather} from './weather.mjs';
 import { createMenuPlanner, MENU_TOOLS, MENU_INSTRUCTIONS } from './menu.mjs';
 import { createSvgLab } from './svg-lab.mjs';
 import { createDiningTable, TABLE_TOOLS, TABLE_INSTRUCTIONS } from './dining.mjs';
@@ -7,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
 import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
+const cornerAssets={'/corner.css':['corner.css','text/css'],'/corner.js':['corner.js','text/javascript']};
 const menuAssets={'/menu-ui.js':['menu-ui.js','text/javascript']};
 const svgAssets={'/svg-lab.js':['svg-lab.js','text/javascript'],'/svg-lab.css':['svg-lab.css','text/css'],'/svg-lab-samples.js':['svg-lab-samples.js','text/javascript']};
 const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js','text/javascript']};
@@ -22,7 +25,7 @@ export function configuration(env=process.env) {
   if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !['','/'].includes(url.pathname))throw new Error('FRIDGE_PUBLIC_ORIGIN 必须是 HTTPS 公网地址');
   config.origin=url.origin;return config;
 }
-export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),svgLab=createSvgLab(),menuPlanner=createMenuPlanner({store})}) {
+export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),svgLab=createSvgLab(),menuPlanner=createMenuPlanner({store}),corner=createCorner(),weather=createWeather()}) {
   if(!demo && !config)throw new Error('Missing access configuration');
   const cookieKey=demo?randomBytes(32).toString('hex'):createHash('sha256').update(`fridge-session:${config.password}`).digest('hex');
   const sign=body=>createHmac('sha256',cookieKey).update(body).digest('base64url');
@@ -58,16 +61,16 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         if(!message||Array.isArray(message)||message.jsonrpc!=='2.0'||typeof message.method!=='string'||(message.id!==undefined&&typeof message.id!=='number'&&typeof message.id!=='string'))return json(400,{error:'Invalid JSON-RPC request'});
         if(message.id===undefined){res.writeHead(202);return res.end();}
         const reply=result=>json(200,{jsonrpc:'2.0',id:message.id,result});
-        if(message.method==='initialize')return reply({protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'our-little-fridge',version:'0.1.0'},instructions:(demoData?'这是共享体验版，状态仅保存在服务器内存，服务重启会恢复示例，请勿记录重要物品或私人信息。':'')+FRIDGE_INSTRUCTIONS+' '+TABLE_INSTRUCTIONS+' '+MENU_INSTRUCTIONS});
+        if(message.method==='initialize')return reply({protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'our-little-fridge',version:'0.1.0'},instructions:(demoData?'这是共享体验版，状态仅保存在服务器内存，服务重启会恢复示例，请勿记录重要物品或私人信息。':'')+FRIDGE_INSTRUCTIONS+' '+TABLE_INSTRUCTIONS+' '+MENU_INSTRUCTIONS+' '+CORNER_INSTRUCTIONS});
         if(message.method==='ping')return reply({});
-        if(message.method==='tools/list')return reply({tools:[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS]});
+        if(message.method==='tools/list')return reply({tools:[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS,...CORNER_TOOLS]});
         if(message.method==='tools/call') {
-          try {const name=message.params?.name;let result;if(MENU_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱不启用正式菜单生成。');result=await menuPlanner.perform(name,message.params?.arguments,'agent');}else if(TABLE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱暂不启用正式餐桌。');result=await diningTable.perform(name,message.params?.arguments,'agent');}else result=await store.perform(name,message.params?.arguments,'agent');return reply({content:[{type:'text',text:JSON.stringify(result)}],isError:false});}
+          try {const name=message.params?.name;let result;if(CORNER_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存私人日记。');result=await corner.perform(name,message.params?.arguments,'agent');}else if(MENU_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱不启用正式菜单生成。');result=await menuPlanner.perform(name,message.params?.arguments,'agent');}else if(TABLE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱暂不启用正式餐桌。');result=await diningTable.perform(name,message.params?.arguments,'agent');}else result=await store.perform(name,message.params?.arguments,'agent');return reply({content:[{type:'text',text:JSON.stringify(result)}],isError:false});}
           catch(error){return reply({content:[{type:'text',text:error.message}],isError:true});}
         }
         return json(200,{jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not found'}});
       }
-      if((assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path])&&['GET','HEAD'].includes(req.method))return await staticFile(...(assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path]));
+      if((assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path]||cornerAssets[path])&&['GET','HEAD'].includes(req.method))return await staticFile(...(assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path]||cornerAssets[path]));
       if(path==='/login'&&req.method==='GET'){if(session(req)){res.writeHead(303,{Location:'/'});return res.end();}return await staticFile('login.html','text/html');}
       if(path==='/session'&&req.method==='POST') {
         if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
@@ -81,12 +84,22 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         const value=Buffer.from(JSON.stringify({exp:now+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');
         res.setHeader('Set-Cookie',`__Host-fridge=${value}.${sign(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`);return json(200,{ok:true});
       }
-      if((path==='/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/'||path==='/svg-lab'||path==='/svg-lab/')&&['GET','HEAD'].includes(req.method)) {
+      if((path==='/'||path==='/corner'||path==='/corner/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/'||path==='/svg-lab'||path==='/svg-lab/')&&['GET','HEAD'].includes(req.method)) {
         if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
-        return await staticFile(path==='/'?'index.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
+        return await staticFile(path==='/'?'index.html':path.startsWith('/corner')?'corner.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
+        if(path.startsWith('/api/corner/')) {
+          if(demo||demoData||!store.persistent)return json(403,{error:'体验版不保存私人角落。'});
+          if(path==='/api/corner/weather'&&req.method==='GET')return json(200,await weather.read());
+          if(path==='/api/corner/state'&&req.method==='GET')return json(200,await corner.inspect());
+          if(path==='/api/corner/visit'&&req.method==='POST'){
+            if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+            return json(200,await corner.visit(await body(req,1024)));
+          }
+          return json(404,{error:'这里没有日记正文入口。'});
+        }
         if(path.startsWith('/api/svg-lab/')) {
           if(demo||demoData||!store.persistent)return json(403,{error:'体验版不调用付费绘图模型。'});
           if(path==='/api/svg-lab/config'&&req.method==='GET')return json(200,await svgLab.config());

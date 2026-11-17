@@ -56,7 +56,7 @@ export function createDiningTable({env=process.env,fetchImpl=fetch,now=()=>Date.
   const tool=TABLE_TOOLS.find(t=>t.name===name);
   if(!tool||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k))||(tool.inputSchema.required||[]).some(k=>!Object.hasOwn(args,k)))throw fail(400,'餐桌字段不对，请按工具说明填写。');
  }
- async function inspect(mealId){await load();await queue;const meal=mealId?state.meals.find(m=>m.id===mealId):state.meals.find(m=>m.status==='open');if(mealId&&!meal)throw fail(404,'找不到这顿饭。');return {revision:state.revision,meal:meal?clone(meal):null,history:state.meals.filter(m=>m.status==='archived').map(m=>({id:m.id,at:m.at,closedAt:m.closedAt,names:m.dishes.map(d=>d.input.name)})).reverse(),usedCalls:state.day===day()?state.calls:0,dailyLimit:limit};}
+ async function inspect(mealId){await load();await queue;const meal=mealId?state.meals.find(m=>m.id===mealId):state.meals.find(m=>m.status==='open');if(mealId&&!meal)throw fail(404,'找不到这顿饭。');return {revision:state.revision,meal:meal?clone(meal):null,journal:state.meals.slice().reverse().map(m=>({id:m.id,at:m.at,status:m.status,dishes:m.dishes.map(d=>({id:d.id,at:d.at,name:d.input.name,status:d.status}))})),history:state.meals.filter(m=>m.status==='archived').map(m=>({id:m.id,at:m.at,closedAt:m.closedAt,names:m.dishes.map(d=>d.input.name)})).reverse(),usedCalls:state.day===day()?state.calls:0,dailyLimit:limit};}
  async function generate(input){
   if(writer)return writer(input);
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
