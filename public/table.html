@@ -10,8 +10,8 @@
 <label>菜品名<input name="name" maxlength="60" required placeholder="比如：葱油鸡腿"></label>
 <label>主要食材<textarea name="ingredients" maxlength="300" required placeholder="鸡腿、小葱、姜"></textarea></label>
 <label>调味<input name="seasoning" maxlength="200" required placeholder="盐、生抽、葱油；没有就写无"></label>
-<label>做法或口感<span>（可以不填）</span><textarea name="method" maxlength="200" placeholder="也可以写温度、软硬或你希望保留的口感"></textarea></label>
-<p class="helper">菜名、食材、调味、日期和生成的味道会自动保存到食谱日记，不用等收桌。每道新菜生成一次味道，之后反复尝不再调用模型。冰箱库存不会自动扣除。</p><button id="serve" class="primary" disabled>端上桌 ↗</button></form>
+<label>做法或口感<span>（可以不填）</span><textarea name="method" maxlength="200" placeholder="温度、口感、软硬，写多少都行"></textarea></label>
+<p class="helper">菜端上来就会自动记进食谱日记，不用等收桌。每道菜只生成一次味道，之后再尝不花钱。冰箱里的库存不会自动扣。</p><button id="serve" class="primary" disabled>端上桌 ↗</button></form>
 <p id="pending" class="helper"></p><p id="quota" class="helper"></p><button id="refresh" type="button">看看餐桌有没有新菜 ↻</button><p id="error" role="alert"></p></section>
 <section class="table"><div class="heading"><div><p class="eyebrow">02 / TAKE YOUR TIME</p><h2 id="meal-title">给你留了位置。</h2></div><button id="clear" type="button" disabled>吃好了，收桌</button></div><div id="dishes"></div></section></div>
 <section class="history"><p class="eyebrow">03 / MEALS WE KEEP</p><h2>食谱日记。</h2><div id="history"></div><div class="actions"><button id="current" type="button">回到这一桌</button><a href="/api/table/backup" download>下载全部餐桌记录 ↗</a></div></section>

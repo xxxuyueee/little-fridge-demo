@@ -3,7 +3,7 @@ const segmenter=new Intl.Segmenter('zh',{granularity:'grapheme'});
 export const noteCharacters=value=>Array.from(segmenter.segment(value),part=>part.segment);
 export function noteWritingError(value){
  const chars=noteCharacters(value.replace(/\r\n?/g,'\n'));
- if(chars.length>40)return '小纸条最多写 40 字（含标点、换行和 emoji）。精简一点再贴上去。';
+ if(chars.length>40)return '40 字以内（含标点和 emoji）。精简一点再贴。';
  // Conservative shared layout budget: eight full-width glyphs per line, five lines.
  // Browser font fitting below remains the authority for the actual rendered size.
  const lines=value.replace(/\r\n?/g,'\n').split('\n').reduce((sum,line)=>sum+Math.max(1,Math.ceil(noteCharacters(line).length/8)),0);
