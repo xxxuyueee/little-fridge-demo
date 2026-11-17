@@ -1,9 +1,13 @@
+import {createPush} from './push.mjs';
 import { configuration, createFridgeServer } from './http.mjs';
 import { createStore } from './store.mjs';
 import { storageDirectory } from './storage.mjs';
 const config=configuration();
 const demoData=config.mode==='demo';
 const store=await createStore(demoData?{demo:true}:{directory:await storageDirectory()});
-const server=createFridgeServer({store,config,demoData});
+const push=createPush({store});
+const server=createFridgeServer({store,config,demoData,push});
+let ticking=false;const tick=async()=>{if(ticking||demoData)return;ticking=true;try{await push.tick();}catch{console.warn('Notification reminders unavailable; saved data retained.');}finally{ticking=false;}};
+const reminderTimer=setInterval(tick,60000);reminderTimer.unref();server.once('listening',tick);server.once('close',()=>clearInterval(reminderTimer));
 server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Our little fridge is ready.'));
 for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{server.close();server.closeIdleConnections();});

@@ -13,6 +13,7 @@
     "demo": "node build-demo.mjs"
   },
   "dependencies": {
-    "saxes": "6.0.0"
+    "saxes": "6.0.0",
+    "web-push": "3.6.7"
   }
 }
