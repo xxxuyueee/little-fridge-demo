@@ -29,7 +29,8 @@ function render(){
  const cf=el('form',undefined,'comment-form'),label=el('label','留一句自己的感受'),input=el('textarea');input.required=true;input.maxLength=600;input.setAttribute('aria-label','给'+dish.input.name+'留言');input.value=commentDrafts.get(dish.id)||'';input.oninput=()=>commentDrafts.set(dish.id,input.value);label.append(input);const submit=el('button','留在这里');submit.type='submit';cf.append(label,submit);const commentId=window.TABLE_PREVIEW?'preview-only':crypto.randomUUID();if(window.TABLE_PREVIEW){submit.disabled=true;input.disabled=true;tasteDisable(card);}
  cf.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{await action('table_comment',{id:dish.id,requestId:commentId,text:input.value});commentDrafts.delete(dish.id);await refresh();}catch(error){$('error').textContent=error.message;submit.disabled=false;}};comments.append(cf);card.append(comments);host.append(card);
  }
- $('history').replaceChildren();for(const m of snapshot?.history||[]){const b=el('button',`${new Date(m.at).toLocaleDateString()} · ${m.names.join('、')}`);b.type='button';b.onclick=()=>{viewId=m.id;refresh().catch(showError);};$('history').append(b);}if(!snapshot?.history.length)$('history').append(el('p','吃过的饭，收桌后会留在这里。','helper'));
+ $('history').replaceChildren();for(const m of snapshot?.journal||[]){const b=el('button',`${new Date(m.at).toLocaleDateString()} · ${m.dishes.map(d=>d.name).join('、')}${m.status==='open'?' · 当前这一餐':''}`);b.type='button';b.onclick=()=>{viewId=m.status==='open'?null:m.id;refresh().catch(showError);};$('history').append(b);}if(!snapshot?.journal?.length)$('history').append(el('p','端上第一道菜，就会自动记在这里。不用等收桌。','helper'));
+
  controls();
 }
 function tasteDisable(card){for(const b of card.querySelectorAll('button'))b.disabled=true;}
