@@ -16,7 +16,7 @@ const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js'
 const tasteAssets={'/taste-lab.css':['taste-lab.css','text/css'],'/taste-lab.js':['taste-lab.js','text/javascript']};
 const hash = value => createHash('sha256').update(value).digest();
 const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
-const assets = {'/note-policy.js':['note-policy.js','text/javascript'], '/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
+const assets = {'/haptics.css':['haptics.css','text/css'],'/haptics.js':['haptics.js','text/javascript'],'/note-policy.js':['note-policy.js','text/javascript'], '/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
 export function configuration(env=process.env) {
   const config={secret:env.FRIDGE_MCP_SECRET||'',password:env.FRIDGE_WEB_PASSWORD||'',origin:env.FRIDGE_PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL||'',mode:env.FRIDGE_MODE||'persistent'};
   if(!['persistent','demo'].includes(config.mode))throw new Error('FRIDGE_MODE 只能是 persistent 或 demo');
@@ -84,9 +84,9 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         const value=Buffer.from(JSON.stringify({exp:now+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');
         res.setHeader('Set-Cookie',`__Host-fridge=${value}.${sign(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`);return json(200,{ok:true});
       }
-      if((path==='/'||path==='/corner'||path==='/corner/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/'||path==='/svg-lab'||path==='/svg-lab/')&&['GET','HEAD'].includes(req.method)) {
+      if((path==='/'||path==='/haptics'||path==='/haptics/'||path==='/corner'||path==='/corner/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/'||path==='/svg-lab'||path==='/svg-lab/')&&['GET','HEAD'].includes(req.method)) {
         if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
-        return await staticFile(path==='/'?'index.html':path.startsWith('/corner')?'corner.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
+        return await staticFile(path==='/'?'index.html':path.startsWith('/haptics')?'haptics.html':path.startsWith('/corner')?'corner.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
