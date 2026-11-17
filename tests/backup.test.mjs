@@ -1,3 +1,4 @@
+import { MENU_TOOLS } from '../menu.mjs';
 import { TABLE_TOOLS } from '../dining.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -99,7 +100,7 @@ test('migration over HTTP preserves the old MCP secret, tools, owner session and
  const checked=await (await app.post('/api/import/validate',{backup:raw},app.headers)).json();assert.equal(checked.counts.events,original.events.length);
  const imported=await app.post('/api/import',{backup:raw,sha256:checked.sha256,expectedRevision:checked.targetRevision},app.headers);assert.equal(imported.status,200);
  assert.deepEqual(target.snapshot(),original);
- const toolsBefore=(await app.rpc('tools/list',{})).result.tools;assert.deepEqual(toolsBefore.map(t=>t.name),[...TOOLS,...TABLE_TOOLS].map(t=>t.name));
+ const toolsBefore=(await app.rpc('tools/list',{})).result.tools;assert.deepEqual(toolsBefore.map(t=>t.name),[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS].map(t=>t.name));
  const downloaded=await fetch(app.base+'/api/backup',{headers:{cookie:oldCookie}});assert.equal(downloaded.status,200);assert.match(downloaded.headers.get('content-disposition'),/attachment; filename=/);
  assert.deepEqual(parseBackup(await downloaded.json()).state,original);
  app.server.closeAllConnections();await new Promise(resolve=>app.server.close(resolve));
@@ -125,3 +126,4 @@ test('Render persistent startup rejects missing or misplaced disks; local use is
  await assert.rejects(storageDirectory({RENDER:'true',FRIDGE_DATA_DIR:'/var/data/fridge'},async()=>''),/没有检测到/);
  assert.equal(await storageDirectory({RENDER:'true',FRIDGE_DATA_DIR:'/var/data/fridge'},async()=> '12 1 0:42 / /var/data rw - ext4 /dev/vdb rw\n'),'/var/data/fridge');
 });
+

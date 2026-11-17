@@ -1,8 +1,12 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f2e9"><title>一起吃饭 · 小冰箱</title><link rel="icon" href="/logo.png"><link rel="stylesheet" href="/table.css"></head><body>
-<header><a class="brand" href="/">little fridge<span> .</span></a><a href="/">回冰箱 ↗</a></header><main>
+<header><a class="brand" href="/">little fridge<span> .</span></a><nav aria-label="家里的位置"><a href="/">回冰箱 ↗</a> · <a href="/table/" aria-current="page">餐桌</a> · <a href="/#inside">看看食材 ↗</a></nav></header><main>
 <section class="intro"><p class="eyebrow">A PLACE AT OUR TABLE</p><h1>坐下来，<br>一起吃顿饭。</h1><p>把今天的菜端上来。味道写在这里，想说的话留给彼此。</p></section>
-<p id="connection" class="notice" role="status">正在铺好餐桌…</p>
-<div class="workspace"><section class="panel"><p class="eyebrow">01 / SOMETHING GOOD</p><h2>今天上什么？</h2><form id="dish-form">
+<p id="connection" class="notice" role="status" aria-live="polite">正在铺好餐桌…</p>
+<section class="menu-panel" aria-labelledby="menu-title"><p class="eyebrow">FROM OUR FRIDGE</p><h2 id="menu-title">冰箱里这些，能做点什么？</h2><p id="menu-connection" class="helper" role="status">正在看看食材…</p>
+<form id="menu-form"><div class="menu-inputs"><label>选哪一类<select id="menu-kind"><option value="real">现实食材</option><option value="imagined">想象食材</option></select></label><label>今天想怎么吃<input id="menu-preference" maxlength="180" placeholder="比如清淡一点，做法简单些"></label><label>手边有的调味<input id="menu-seasoning" maxlength="120" placeholder="盐、油、生抽；没有可留空"></label></div>
+<fieldset><legend>选择 1–12 样食材</legend><div id="menu-foods" class="menu-foods"></div></fieldset><p class="helper">只把勾选食材的名称、库存数量、类型、标注日期和上面的偏好交给 DeepSeek，不读取便签。生成一次菜单占一次菜单额度；填入表单不调用模型，端上桌另占一次餐桌额度。</p><div class="actions"><button id="menu-generate" class="primary" type="submit" disabled>帮我们想几道菜 ↗</button><button id="menu-refresh" type="button">刷新食材</button><button id="menu-new" type="button" hidden>开始新一份建议</button></div></form>
+<p id="menu-quota" class="helper"></p><p id="menu-error" role="alert"></p><div id="menu-results" class="menu-results"></div><details><summary>之前想过的菜单</summary><div id="menu-history" class="actions"></div><a href="/api/menu/backup" download>下载全部菜单建议 ↗</a></details></section>
+<div id="draft-notice" class="notice" hidden role="status"></div><div class="workspace"><section class="panel"><p class="eyebrow">01 / SOMETHING GOOD</p><h2>今天上什么？</h2><form id="dish-form">
 <label>菜品名<input name="name" maxlength="60" required placeholder="比如：葱油鸡腿"></label>
 <label>主要食材<textarea name="ingredients" maxlength="300" required placeholder="鸡腿、小葱、姜"></textarea></label>
 <label>调味<input name="seasoning" maxlength="200" required placeholder="盐、生抽、葱油；没有就写无"></label>
@@ -11,4 +15,5 @@
 <p id="pending" class="helper"></p><p id="quota" class="helper"></p><button id="refresh" type="button">看看餐桌有没有新菜 ↻</button><p id="error" role="alert"></p></section>
 <section class="table"><div class="heading"><div><p class="eyebrow">02 / TAKE YOUR TIME</p><h2 id="meal-title">给你留了位置。</h2></div><button id="clear" type="button" disabled>吃好了，收桌</button></div><div id="dishes"></div></section></div>
 <section class="history"><p class="eyebrow">03 / MEALS WE KEEP</p><h2>一起吃过的饭。</h2><div id="history"></div><div class="actions"><button id="current" type="button">回到这一桌</button><a href="/api/table/backup" download>下载全部餐桌记录 ↗</a></div></section>
-<footer>味道由文字传递，喜欢与感受由你们自己说。<span>FOR THE DAYS WE KEEP</span></footer></main><script type="module" src="/table.js"></script></body></html>
+<footer>味道由文字传递，喜欢与感受由你们自己说。<span>FOR THE DAYS WE KEEP</span></footer></main><script type="module" src="/table.js"></script><script type="module" src="/menu-ui.js"></script></body></html>
+
