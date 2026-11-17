@@ -1,9 +1,17 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
-import {renderHouseNav,navIcon,NAV_ICONS,FUTURE_ITEMS,NAV_ITEMS} from './navigation.mjs';
+import {renderHouseNav,renderHouseHeader,navIcon,NAV_ICONS,FUTURE_ITEMS,NAV_ITEMS} from './navigation.mjs';
 const pages={'index.html':'fridge','table.html':'table','corner.html':'corner','notifications.html':'bell','taste-lab.html':'taste','svg-lab.html':'draw','haptics.html':'touch'};
 for(const [file,key]of Object.entries(pages)){const url=new URL('public/'+file,import.meta.url);let html=await readFile(url,'utf8');html=html.replace(/<!-- house-nav:start -->[\s\S]*?<!-- house-nav:end -->/g,'');
  if(!html.includes('href="/navigation.css"'))html=html.replace('</head>','<link rel="stylesheet" href="/navigation.css"></head>');
- html=html.replace(/(<header\b[^>]*>)([\s\S]*?)(<\/header>)/,(_,open,inside,close)=>open+inside.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/g,'').replace(/<a href="\/">回冰箱 ↗<\/a>/g,'')+close+renderHouseNav(key));
+ html=html.replace(/<header\b[^>]*>([\s\S]*?)<\/header>/,(_,inside)=>{
+ const actions=inside.match(/<div class="header-right">[\s\S]*?<\/div>/)?.[0]||(inside.includes('FEEL A LITTLE')?'<span class="house-header-caption">FEEL A LITTLE</span>':'');
+ return renderHouseHeader(actions)+renderHouseNav(key);
+ });
+ // Give every page the same viewport-wide header, including pages whose original header lived inside main.
+ if(/<body>\s*<main>\s*<header/.test(html)){
+ html=html.replace(/(<body>)\s*<main>\s*/, '$1');
+ html=html.replace('<!-- house-nav:end -->','<!-- house-nav:end --><main>');
+ }
  if(file==='index.html')html=html.replace(/<footer>[\s\S]*?<\/footer>/,part=>part.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/g,'').replace(/<a href="\/(?:notifications|corner|taste-lab|svg-lab)\/">[^<]*<\/a>/g,'').replace(/ · /g,''));
  await writeFile(url,html);
 }

@@ -18,3 +18,7 @@ export const FUTURE_ITEMS=[{key:'todo',label:'清单'},{key:'album',label:'相�
 export function navIcon(key){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${NAV_ICONS[key]}</svg>`;}
 export function renderHouseNav(active){const link=item=>`<a class="house-entry${active===item.key?' is-current':''}" href="${item.href}"${active===item.key?' aria-current="page"':''}>${navIcon(item.key)}<span>${item.label}</span></a>`;
  return `<!-- house-nav:start --><nav class="house-nav" aria-label="家里的位置"><div class="house-nav-grid">${NAV_ITEMS.map(link).join('')}<details class="house-tools${TOOL_ITEMS.some(i=>i.key===active)?' is-current':''}"><summary class="house-entry">${navIcon('tools')}<span>工具间</span></summary><div class="house-tools-panel">${TOOL_ITEMS.map(link).join('')}</div></details></div></nav><!-- house-nav:end -->`;}
+
+export function renderHouseHeader(actions=''){
+ return `<header class="house-header"><div class="house-header-inner"><a class="house-brand" href="/" aria-label="我们的小冰箱首页"><svg viewBox="0 0 24 30" aria-hidden="true" focusable="false"><rect x="3" y="1" width="18" height="27" rx="5"/><path d="M3 11h18M7 6v2m0 8v5"/></svg><span class="house-brand-name">little fridge<span class="house-brand-dot">.</span></span></a>${actions}</div></header>`;
+}
