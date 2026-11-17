@@ -18,7 +18,7 @@ test('menu and SVG studio coexist behind the same login without changing existin
  for(const path of ['/api/menu/config','/api/svg-lab/config'])assert.equal((await fetch(base+path)).status,401);
  const login=await post('/session',{password:config.password},{origin:config.origin}),cookie=login.headers.get('set-cookie').split(';')[0],headers={cookie};
  for(const path of ['/table/','/svg-lab/','/menu-ui.js','/svg-lab.js'])assert.equal((await fetch(base+path,{headers})).status,200);
- const homepage=await (await fetch(base+'/',{headers})).text();assert.match(homepage,/href="\/table\/#menu-title"/);assert.match(homepage,/href="\/svg-lab\/"/);
+ const homepage=await (await fetch(base+'/',{headers})).text();assert.match(homepage,/href="\/table\/"/);assert.match(homepage,/href="\/svg-lab\/"/);
  assert.equal((await (await fetch(base+'/api/menu/config',{headers})).json()).ready,true);assert.equal((await (await fetch(base+'/api/svg-lab/config',{headers})).json()).ready,true);
  const result=await (await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+config.secret})).json();
  for(const name of ['fridge_inspect','table_serve','menu_suggest'])assert.ok(result.result.tools.some(t=>t.name===name));

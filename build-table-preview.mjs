@@ -1,4 +1,5 @@
 import { readFile,writeFile } from 'node:fs/promises';
+const navigationCss=await readFile(new URL('public/navigation.css',import.meta.url),'utf8');
 const read=path=>readFile(new URL(path,import.meta.url),'utf8');
 const sample={revision:7,usedCalls:2,dailyLimit:12,history:[],meal:{id:'preview-meal',at:'2026-11-16T18:00:00Z',status:'open',dishes:[
 {id:'preview-chicken',input:{name:'葱油鸡腿',ingredients:'鸡腿、小葱、姜',seasoning:'盐、生抽、葱油',method:'蒸熟后淋上热葱油，鸡皮软糯，趁热吃'},actor:'human',at:'2026-11-16T18:00:00Z',status:'ready',text:'热葱油的香气先浮起来，入口是温软的鸡皮，带着薄薄一层油润。咬下去，鸡肉松嫩，纤维间留着肉汁。生抽的咸鲜贴着肉味散开，姜的清香很轻，最后剩下一点葱的甜香。',tastedBy:['agent'],comments:[{id:'preview-comment',actor:'agent',at:'2026-11-16T18:01:00Z',text:'葱油先闻到了。给我留一块带皮的。'}]},
@@ -13,7 +14,5 @@ html=html.replace('<style></style>',()=>`<style>${css}</style>`);
 
 html=html.replace('<script type="module" src="/table.js"></script>',()=>`<script>window.TABLE_PREVIEW=${JSON.stringify(sample)};</script><script type="module">${js}</script>`);
 html=html.replace('<script type="module" src="/menu-ui.js"></script>',()=>`<script>window.MENU_PREVIEW=${JSON.stringify(menuSample)};</script><script type="module">${menuJs}</script>`);
-await writeFile(new URL('table-preview.html',import.meta.url),html);
+await writeFile(new URL('table-preview.html',import.meta.url),html.replace('<link rel="stylesheet" href="/navigation.css">',()=>'<style>'+navigationCss+'</style>'));
 console.log('Built table-preview.html');
-
-

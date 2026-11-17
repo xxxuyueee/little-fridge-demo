@@ -1,6 +1,7 @@
 // Build a self-contained, in-memory demo from the same UI and store logic.
 // It contains no real data, server credentials or connection to a deployed fridge.
 import { readFile, writeFile } from 'node:fs/promises';
+const navigationCss=await readFile(new URL('public/navigation.css',import.meta.url),'utf8');
 const read=file=>readFile(new URL(file,import.meta.url),'utf8');
 const [html,css,icons,app,store,policy]=await Promise.all(['public/index.html','public/style.css','public/icons.js','public/app.js','store.mjs','public/note-policy.js'].map(read));
 const cleanStore=store.replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
@@ -42,5 +43,5 @@ for(const name of ['yue-hand-v1.woff2','jian-hand-v1.woff2']) {
   const font=await readFile(new URL(`public/fonts/${name}`,import.meta.url));
   output=output.replaceAll(`/fonts/${name}`,`data:font/woff2;base64,${font.toString('base64')}`);
 }
-await writeFile(new URL('fridge-demo.html',import.meta.url),output);
+await writeFile(new URL('fridge-demo.html',import.meta.url),output.replace('<link rel="stylesheet" href="/navigation.css">',()=>'<style>'+navigationCss+'</style>'));
 console.log('Built fridge-demo.html. Demo changes live only until the page is reloaded.');
