@@ -1,36 +1,54 @@
 import { SaxesParser } from 'saxes';
 const ns='http://www.w3.org/2000/svg';
-const tags=new Set(['svg','g','path','rect','circle','ellipse','line','polyline','polygon','defs','linearGradient','radialGradient','stop','clipPath','mask','title','desc']);
-const attrs=new Set(['id','viewBox','width','height','x','y','x1','x2','y1','y2','cx','cy','r','rx','ry','d','points','transform','fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','opacity','fill-opacity','stroke-opacity','clip-path','mask','gradientUnits','gradientTransform','spreadMethod','offset','stop-color','stop-opacity','preserveAspectRatio','maskUnits','maskContentUnits','clipPathUnits','vector-effect']);
-const paints=new Set(['fill','stroke','stop-color']);
-const css=new Set(['fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','opacity','fill-opacity','stroke-opacity','clip-path','stop-color','stop-opacity']);
+const tags=new Set(['svg','g','path','rect','circle','ellipse','line','polyline','polygon','defs','linearGradient','radialGradient','stop','clipPath','mask','title','desc','style']);
+const attrs=new Set(['id','class','version','baseProfile','enable-background','viewBox','width','height','x','y','x1','x2','y1','y2','cx','cy','r','rx','ry','d','points','transform','fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','opacity','fill-opacity','stroke-opacity','clip-path','mask','gradientUnits','gradientTransform','spreadMethod','offset','stop-color','stop-opacity','preserveAspectRatio','maskUnits','maskContentUnits','clipPathUnits','vector-effect','color','display','visibility']);
+const paints=new Set(['fill','stroke','stop-color','color']);
+const css=new Set(['fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','opacity','fill-opacity','stroke-opacity','clip-path','mask','stop-color','stop-opacity','color','display','visibility']);
 const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-function value(name,v){
- if(v.length>1800000||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v))throw Error('Invalid SVG value');
- if(paints.has(name)&&!(/^(?:none|transparent|currentColor|[a-zA-Z]+|#[\da-fA-F]{3,8}|rgba?\([\d\s.,%+-]+\)|hsla?\([\d\s.,%+-]+\)|url\(#[\w-]+\))$/.test(v)))throw Error('Unsupported paint');
- if(['clip-path','mask'].includes(name)&&!/^url\(#[\w-]+\)$/.test(v)&&v!=='none')throw Error('External SVG reference');
- if(/url\s*\(/i.test(v)&&!/^url\(#[\w-]+\)$/.test(v))throw Error('External SVG reference');
- return escape(v);
+function bad(code,symbol){const error=new Error('SVG check failed');error.svgReason={code};if(typeof symbol==='string'&&/^[A-Za-z_][\w:.-]{0,60}$/.test(symbol))error.svgReason.symbol=symbol;throw error;}
+function value(name,raw){
+ let v=raw.trim();if(v.length>1800000||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v))bad('VALUE',name);
+ const local=/^url\(\s*(['"]?)#([A-Za-z_][\w:.-]*)\1\s*\)$/.exec(v);if(local)v='url(#'+local[2]+')';
+ if(paints.has(name)&&!(/^(?:none|transparent|currentColor|[a-zA-Z]+|#[\da-fA-F]{3,8}|rgba?\([\d\s.,%+eE/\-]+\)|hsla?\([\d\s.,%+eE/\-]+\)|url\(#[\w:.-]+\))$/.test(v)))bad('PAINT',name);
+ if(['clip-path','mask'].includes(name)&&!/^url\(#[\w:.-]+\)$/.test(v)&&v!=='none')bad('REFERENCE',name);
+ if(/url\s*\(/i.test(v)&&!/^url\(#[\w:.-]+\)$/.test(v))bad('REFERENCE',name);
+ if(name==='display'&&!['none','inline'].includes(v))bad('VALUE',name);
+ if(name==='visibility'&&!['hidden','visible','collapse'].includes(v))bad('VALUE',name);
+ return v;
+}
+function declarations(source){
+ const out=new Map();for(const d of source.split(';').filter(x=>x.trim())){const at=d.indexOf(':'),key=d.slice(0,at).trim(),v=d.slice(at+1).trim();if(at<0||!css.has(key))bad('STYLE',key);out.set(key,value(key,v));}return out;
+}
+function stylesheet(source){
+ if(source.length>64000||/@|[\\]/.test(source))bad('STYLE');const clean=source.replace(/\/\*[\s\S]*?\*\//g,'');let end=0,out='';const pattern=/([^{}]+)\{([^{}]*)\}/g;let m;
+ while((m=pattern.exec(clean))){if(clean.slice(end,m.index).trim())bad('STYLE');const selectors=m[1].trim().split(',').map(s=>s.trim());if(selectors.length>64||selectors.some(s=>!(/^[.#][A-Za-z_][\w.-]*$/.test(s)||tags.has(s)&&s!=='style')))bad('STYLE');const d=declarations(m[2]);out+=selectors.join(',')+'{'+[...d].map(([k,v])=>k+':'+v).join(';')+'}';end=pattern.lastIndex;}
+ if(clean.slice(end).trim())bad('STYLE');return escape(out);
 }
 export function safeSvg(source){
- if(typeof source!=='string'||Buffer.byteLength(source)>2*1024*1024||!source.trim())throw Error('Oversized SVG');
- const parser=new SaxesParser({xmlns:true}),output=[],stack=[];let count=0,root=false,ended=false;
- parser.on('doctype',()=>{throw Error('SVG DTD forbidden');});parser.on('processinginstruction',()=>{throw Error('SVG processing instructions forbidden');});parser.on('error',e=>{throw e;});
+ if(typeof source!=='string'||Buffer.byteLength(source)>2*1024*1024||!source.trim())bad('SIZE');
+ const parser=new SaxesParser({xmlns:true}),output=[],stack=[];let count=0,root=false,ended=false,skip=0,styleText='';
+ parser.on('doctype',()=>bad('DTD'));parser.on('processinginstruction',()=>bad('PROCESSING'));parser.on('error',()=>bad('XML'));
  parser.on('opentag',tag=>{
- if(++count>40000||stack.length>=48||!tags.has(tag.local)||tag.prefix||tag.uri&&tag.uri!==ns)throw Error('Unsupported SVG element');
- if(!root){if(tag.local!=='svg')throw Error('Not SVG');root=true;}if(ended)throw Error('Multiple roots');
- const a=[];if(!stack.length)a.push(`xmlns="${ns}"`);
+ if(++count>40000||stack.length+skip>=48)bad('LIMIT');
+ if(skip){skip++;return;}
+ if(tag.local==='metadata'&&root){skip=1;return;}
+ if(!tags.has(tag.local)||tag.uri&&tag.uri!==ns)bad('ELEMENT',tag.local);
+ if(!root){if(tag.local!=='svg')bad('ROOT');root=true;}if(ended)bad('ROOT');if(stack.at(-1)==='style')bad('STYLE');
+ const attributes=new Map(),styles=[];if(!stack.length)attributes.set('xmlns',ns);
  for(const attribute of Object.values(tag.attributes)){
- const {name,value:v}=attribute;if(name==='xmlns'){if(v!==ns)throw Error('Invalid namespace');continue;}
- if(name==='xmlns:xlink'&&v==='http://www.w3.org/1999/xlink')continue;
- if(name==='style'){
-  for(const declaration of v.split(';').filter(x=>x.trim())){const at=declaration.indexOf(':'),key=declaration.slice(0,at).trim(),val=declaration.slice(at+1).trim();if(at<0||!css.has(key))throw Error('Unsupported SVG CSS');a.push(`${key}="${value(key,val)}"`);}continue;
+ const {name,value:v}=attribute;
+ if(name==='xmlns'){if(v!==ns)bad('NAMESPACE');continue;}
+ if(attribute.prefix==='xmlns')continue;
+ if(name==='xml:space'&&['default','preserve'].includes(v))continue;
+ if(tag.local==='style'&&name==='type'&&v==='text/css')continue;
+ if(name==='style'){styles.push(...declarations(v));continue;}
+ if(attribute.prefix||!attrs.has(name))bad('ATTRIBUTE',name);attributes.set(name,value(name,v));
  }
- if(attribute.prefix||!attrs.has(name))throw Error('Unsupported SVG attribute');a.push(`${name}="${value(name,v)}"`);
- }
- const unique=[...new Map(a.map(v=>[v.slice(0,v.indexOf('=')),v])).values()];output.push('<'+tag.local+(unique.length?' '+unique.join(' '):'')+'>');stack.push(tag.local);
+ for(const [key,val] of styles)attributes.set(key,val);
+ output.push('<'+tag.local+(attributes.size?' '+[...attributes].map(([k,v])=>k+'="'+escape(v)+'"').join(' '):'')+'>');stack.push(tag.local);if(tag.local==='style')styleText='';
  });
- parser.on('closetag',tag=>{if(stack.pop()!==tag.local)throw Error('Invalid SVG structure');output.push('</'+tag.local+'>');if(!stack.length)ended=true;});
- parser.on('text',text=>{if(text.trim()){if(!['title','desc'].includes(stack.at(-1))||text.length>4000)throw Error('Unsupported SVG text');output.push(escape(text));}});
- parser.on('cdata',()=>{throw Error('SVG CDATA forbidden');});parser.write(source).close();if(!root||!ended||stack.length)throw Error('Incomplete SVG');return output.join('');
+ parser.on('closetag',tag=>{if(skip){skip--;return;}if(stack.pop()!==tag.local)bad('XML');if(tag.local==='style'){output.push(stylesheet(styleText));styleText='';}output.push('</'+tag.local+'>');if(!stack.length)ended=true;});
+ const text=value=>{if(skip)return;if(stack.at(-1)==='style'){styleText+=value;if(styleText.length>64000)bad('STYLE');return;}if(value.trim()){if(!['title','desc'].includes(stack.at(-1))||value.length>4000)bad('TEXT');output.push(escape(value));}};
+ parser.on('text',text);parser.on('cdata',text);
+ try{parser.write(source).close();}catch(e){if(e.svgReason)throw e;bad('XML');}if(!root||!ended||stack.length||skip)bad('XML');return output.join('');
 }

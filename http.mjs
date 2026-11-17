@@ -104,6 +104,7 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
           if(req.method==='POST'){
             if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
             if(path==='/api/svg-lab/generate')return json(200,await svgLab.generate(await body(req,2900000)));
+            if(path==='/api/svg-lab/recover')return json(200,await svgLab.recover(await body(req,5700000)));
             if(path==='/api/svg-lab/choose')return json(200,await svgLab.choose(await body(req,4096)));
           }
           return json(404,{error:'找不到这个试画入口。'});
