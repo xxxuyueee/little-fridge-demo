@@ -69,3 +69,4 @@ test('menu HTTP and MCP share records; authentication, same-origin and original 
  const fridge=await (await rpc('tools/call',{name:'fridge_inspect',arguments:{}})).json();assert.equal(fridge.result.isError,false);assert.equal((await fetch(base+'/api/menu/backup',{headers:{cookie}})).status,200);
  assert.equal((await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'})).status,401);
 });
+

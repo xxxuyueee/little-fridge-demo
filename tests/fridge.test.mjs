@@ -116,3 +116,4 @@ test('shared demo enables MCP while keeping both API and webpage authenticated; 
  assert.throws(()=>configuration({FRIDGE_MCP_SECRET:config.secret,FRIDGE_WEB_PASSWORD:config.password,FRIDGE_PUBLIC_ORIGIN:config.origin,FRIDGE_MODE:'typo'}));
 });
 
+

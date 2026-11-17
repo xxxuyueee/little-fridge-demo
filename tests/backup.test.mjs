@@ -127,3 +127,4 @@ test('Render persistent startup rejects missing or misplaced disks; local use is
  assert.equal(await storageDirectory({RENDER:'true',FRIDGE_DATA_DIR:'/var/data/fridge'},async()=> '12 1 0:42 / /var/data rw - ext4 /dev/vdb rw\n'),'/var/data/fridge');
 });
 
+

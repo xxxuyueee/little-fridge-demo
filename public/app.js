@@ -179,3 +179,4 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();
 
 document.addEventListener('fridge:restored',()=>refresh(true));
 
+

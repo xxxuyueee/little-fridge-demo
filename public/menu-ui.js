@@ -57,3 +57,4 @@ async function boot(){
  try{const config=await api('/api/menu/config');ready=config.ready;$('menu-connection').textContent=config.message;if(ready){await getFoods();await history();if(pending)try{await readPlan(pending.requestId);}catch(e){if(e.status!==404)throw e;}}}catch(e){error(e);}controls();
 }
 boot();
+

@@ -1,4 +1,5 @@
 import { createMenuPlanner, MENU_TOOLS, MENU_INSTRUCTIONS } from './menu.mjs';
+import { createSvgLab } from './svg-lab.mjs';
 import { createDiningTable, TABLE_TOOLS, TABLE_INSTRUCTIONS } from './dining.mjs';
 import { createTasteLab } from './taste-lab.mjs';
 import http from 'node:http';
@@ -7,6 +8,7 @@ import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypt
 import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
 import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
 const menuAssets={'/menu-ui.js':['menu-ui.js','text/javascript']};
+const svgAssets={'/svg-lab.js':['svg-lab.js','text/javascript'],'/svg-lab.css':['svg-lab.css','text/css'],'/svg-lab-samples.js':['svg-lab-samples.js','text/javascript']};
 const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js','text/javascript']};
 const tasteAssets={'/taste-lab.css':['taste-lab.css','text/css'],'/taste-lab.js':['taste-lab.js','text/javascript']};
 const hash = value => createHash('sha256').update(value).digest();
@@ -20,7 +22,7 @@ export function configuration(env=process.env) {
   if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !['','/'].includes(url.pathname))throw new Error('FRIDGE_PUBLIC_ORIGIN 必须是 HTTPS 公网地址');
   config.origin=url.origin;return config;
 }
-export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),menuPlanner=createMenuPlanner({store})}) {
+export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),svgLab=createSvgLab(),menuPlanner=createMenuPlanner({store})}) {
   if(!demo && !config)throw new Error('Missing access configuration');
   const cookieKey=demo?randomBytes(32).toString('hex'):createHash('sha256').update(`fridge-session:${config.password}`).digest('hex');
   const sign=body=>createHmac('sha256',cookieKey).update(body).digest('base64url');
@@ -65,8 +67,8 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         }
         return json(200,{jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not found'}});
       }
-      if((assets[path]||tasteAssets[path]||tableAssets[path]||menuAssets[path])&&['GET','HEAD'].includes(req.method))return staticFile(...(assets[path]||tasteAssets[path]||tableAssets[path]||menuAssets[path]));
-      if(path==='/login'&&req.method==='GET'){if(session(req)){res.writeHead(303,{Location:'/'});return res.end();}return staticFile('login.html','text/html');}
+      if((assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path])&&['GET','HEAD'].includes(req.method))return await staticFile(...(assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path]));
+      if(path==='/login'&&req.method==='GET'){if(session(req)){res.writeHead(303,{Location:'/'});return res.end();}return await staticFile('login.html','text/html');}
       if(path==='/session'&&req.method==='POST') {
         if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
         if(demo)return json(200,{ok:true});
@@ -79,12 +81,33 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         const value=Buffer.from(JSON.stringify({exp:now+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');
         res.setHeader('Set-Cookie',`__Host-fridge=${value}.${sign(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`);return json(200,{ok:true});
       }
-      if((path==='/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/')&&['GET','HEAD'].includes(req.method)) {
+      if((path==='/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/'||path==='/svg-lab'||path==='/svg-lab/')&&['GET','HEAD'].includes(req.method)) {
         if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
-        return staticFile(path==='/'?'index.html':path.startsWith('/table')?'table.html':'taste-lab.html','text/html');
+        return await staticFile(path==='/'?'index.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
+        if(path.startsWith('/api/svg-lab/')) {
+          if(demo||demoData||!store.persistent)return json(403,{error:'体验版不调用付费绘图模型。'});
+          if(path==='/api/svg-lab/config'&&req.method==='GET')return json(200,await svgLab.config());
+          const query=new URL(req.url,'http://local').searchParams;
+          if(path==='/api/svg-lab/round'&&req.method==='GET')return json(200,await svgLab.get(query.get('id')));
+          if(path==='/api/svg-lab/image'&&req.method==='GET'){
+            const data=await svgLab.image(query.get('id'),query.get('slot'));
+            res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'; style-src 'unsafe-inline'");
+            if(query.get('download')==='1')res.setHeader('Content-Disposition','attachment; filename="fridge-art-'+query.get('id')+'-'+Number(query.get('slot'))+'.svg"');
+            res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'no-store'});return res.end(data);
+          }
+          if(path==='/api/svg-lab/backup'&&req.method==='GET'){
+            res.setHeader('Content-Disposition','attachment; filename="fridge-svg-lab-records.json"');return json(200,await svgLab.exportState());
+          }
+          if(req.method==='POST'){
+            if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+            if(path==='/api/svg-lab/generate')return json(200,await svgLab.generate(await body(req,2900000)));
+            if(path==='/api/svg-lab/choose')return json(200,await svgLab.choose(await body(req,4096)));
+          }
+          return json(404,{error:'找不到这个试画入口。'});
+        }
         if(path.startsWith('/api/menu/')) {
           if(demo||demoData||!store.persistent)return json(403,{error:'体验冰箱不启用正式菜单生成。'});
           if(path==='/api/menu/config'&&req.method==='GET')return json(200,await menuPlanner.config());
@@ -157,5 +180,6 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
     }catch(error){if(!res.headersSent)json(error.status||400,{error:error.code?'没存上。再试一次？':(error.message||'没存上。再试一次？')});else res.end();}
   });
 }
+
 
 

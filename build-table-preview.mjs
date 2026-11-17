@@ -15,3 +15,4 @@ html=html.replace('<script type="module" src="/menu-ui.js"></script>',()=>`<scri
 await writeFile(new URL('table-preview.html',import.meta.url),html);
 console.log('Built table-preview.html');
 
+

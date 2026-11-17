@@ -62,3 +62,4 @@ window.addEventListener('focus',()=>{if(ready&&!sending)refresh().catch(showErro
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&!sending)refresh().catch(showError);});
 boot();
 
+

@@ -76,3 +76,4 @@ export function createMenuPlanner({env=process.env,store,fetchImpl=fetch,now=()=
  }
  return {perform,inspect,config:async()=>({ready:!!ready,message:ready?'可以根据冰箱里的食材想想吃什么。':'先启用正式餐桌，再来想菜单。'}),exportState:async()=>{await load();await queue;return structuredClone(state);}};
 }
+
