@@ -24,11 +24,11 @@ test('diary persists only through MCP projection; visits deduplicate and survive
 });
 test('weather caches, coalesces requests and labels stale/unavailable results without exposing provider text',async()=>{
  let clock=Date.parse('2026-11-17T04:00:00Z'),calls=0,bad=false;
- const weather=createWeather({now:()=>clock,fetchImpl:async url=>{calls++;assert.equal(url,IRVINE_WEATHER_URL);if(bad)throw Error('upstream-private-error');return new Response(JSON.stringify({current_units:{temperature_2m:'°C'},current:{temperature_2m:21.5,weather_code:2,is_day:0,time:Math.floor(clock/1000)}}));}});
+ const weather=createWeather({fallback:false,now:()=>clock,fetchImpl:async url=>{calls++;assert.equal(url,IRVINE_WEATHER_URL);if(bad)throw Error('upstream-private-error');return new Response(JSON.stringify({current_units:{temperature_2m:'°C'},current:{temperature_2m:21.5,weather_code:2,is_day:0,time:Math.floor(clock/1000)}}));}});
  const results=await Promise.all([weather.read(),weather.read(),weather.read()]);assert.equal(calls,1);assert.equal(results[0].isDay,false);assert.equal(results[0].stale,false);await weather.read();assert.equal(calls,1);
  clock+=16*60000;bad=true;const stale=await weather.read();assert.equal(calls,2);assert.equal(stale.stale,true);assert.equal(stale.temperature,21.5);await weather.read();assert.equal(calls,2);assert.doesNotMatch(JSON.stringify(stale),/private/);
  const off=createWeather({fetchImpl:async()=>new Response('bad')});assert.equal((await off.read()).available,false);
- const invalid=createWeather({now:()=>clock,fetchImpl:async()=>new Response(JSON.stringify({current_units:{temperature_2m:'°F'},current:{temperature_2m:72,weather_code:0,is_day:1,time:clock/1000}}))});assert.equal((await invalid.read()).available,false);
+ const invalid=createWeather({fallback:false,now:()=>clock,fetchImpl:async()=>new Response(JSON.stringify({current_units:{temperature_2m:'°F'},current:{temperature_2m:72,weather_code:0,is_day:1,time:clock/1000}}))});assert.equal((await invalid.read()).available,false);
 });
 test('journal includes current saved meal immediately, survives restart and uses existing Flash call once',async t=>{
  const f=await fixture(t);let calls=0;const table=createDiningTable({...f,env:{...f.env,FRIDGE_TABLE_ENABLED:'true',TASTE_DEEPSEEK_API_KEY:'mock-key'},fetchImpl:async(url,options)=>{calls++;assert.equal(JSON.parse(options.body).model,'deepseek-flash');return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'热乎乎的葱香。'}}]}));}});
