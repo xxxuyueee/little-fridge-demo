@@ -7,7 +7,7 @@ export function noteWritingError(value){
  // Conservative shared layout budget: eight full-width glyphs per line, five lines.
  // Browser font fitting below remains the authority for the actual rendered size.
  const lines=value.replace(/\r\n?/g,'\n').split('\n').reduce((sum,line)=>sum+Math.max(1,Math.ceil(noteCharacters(line).length/8)),0);
- if(lines>5)return '小纸条放不下这么多行，减少换行或精简一点再试。';
+ if(lines>5)return "放不下了，减几个换行或者精简一点。";
  return '';
 }
 export function fitNote(element){

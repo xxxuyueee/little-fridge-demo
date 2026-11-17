@@ -66,20 +66,20 @@ async function limitedJson(response){
 // Only fixed categories and explicitly allowlisted upstream codes reach storage/UI.
 // Never keep provider messages, headers, URLs or arbitrary error codes: they may echo keys.
 const DIAGNOSTICS={
- auth:'模型鉴权失败。请核对 API Key、所属地区和接口地址是否配套；不要把 Key 发到聊天里。',
- balance:'模型账户提示余额或付款状态异常，请在对应平台检查账单和账户状态。',
- quota:'模型调用额度不足或已用完，请检查平台的免费额度、配额和付费权限。',
- rate:'模型平台触发限流。这一轮不会自动重试，请稍后再主动试吃。',
- permission:'模型访问被拒绝，请检查服务是否开通，以及账号或工作空间是否有模型权限。',
- model:'模型或接口路径不可用，请核对模型在该地区是否提供，以及接口地址是否正确。',
- request:'模型平台拒绝了请求参数，需要检查后端适配；请把这里的状态码和错误码告诉维护者。',
- upstream:'模型平台暂时出错。这一轮不会自动重试。',
- timeout:'等待模型超过 25 秒，已停止等待；上游仍可能计费，不会自动重试。',
- network:'没有收到模型平台的有效连接响应，请检查服务网络和接口地址。',
- truncated:'模型输出达到本轮长度上限，未作为完整试吃结果；本次已返回的用量仍保留。',
- filtered:'模型平台没有返回可用正文，可能触发了内容过滤。',
- response:'模型返回的格式或正文不完整，需要检查接口兼容性；不会自动重试。',
- unknown:'模型请求未成功，暂时没有更具体的诊断。'
+ auth:"模型鉴权失败。核对 API Key、地区和接口地址是否配套。不要把 Key 发到聊天里。",
+ balance:"模型账户提示余额或付款异常，去对应平台检查账单和账户。",
+ quota:"模型额度不足或用完了，检查平台的免费额度、配额和付费权限。",
+ rate:"模型平台限流了。这一轮不自动重试，稍后再主动来。",
+ permission:"模型访问被拒，检查服务是否开通，账号或工作空间有没有权限。",
+ model:"模型或接口路径不可用，核对模型在该地区是否提供，接口地址对不对。",
+ request:"模型平台拒绝了请求参数，需要检查后端适配。把状态码和错误码告诉维护者。",
+ upstream:"模型平台暂时出错。这一轮不自动重试。",
+ timeout:"等模型超过 25 秒，停了。上游可能已经扣费，不会自动重试。",
+ network:"没收到模型平台的有效响应，检查网络和接口地址。",
+ truncated:"模型输出到了长度上限，不算完整结果。这次的用量照算。",
+ filtered:"模型平台没有返回正文，可能触发了内容过滤。",
+ response:"模型返回的格式或正文不完整，检查接口兼容性。不自动重试。",
+ unknown:"模型请求没成功，暂时没有更具体的原因。"
 };
 const KNOWN_CODES={
  invalidapikey:'auth',invalid_api_key:'auth',arrearage:'balance',insufficientbalance:'balance',insufficient_balance:'balance',
