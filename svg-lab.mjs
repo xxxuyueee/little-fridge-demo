@@ -19,6 +19,15 @@ function request(raw){
  return {data:{name:raw.name.trim(),prompt:raw.prompt.trim(),model:raw.model,match:raw.match,referenceHash:ref?.hash||null},ref};
 }
 async function jsonResponse(response,max){const reader=response.body?.getReader();if(!reader)throw Error('Empty response');let total=0,chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max)throw Error('Too large');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}return JSON.parse(Buffer.concat(chunks).toString());}
+function decode(encoded){
+ if(typeof encoded!=='string'||encoded.length>2800000||! /^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw fail(400,'SVG 文件编码不完整或超过 2 MB。');
+ const bytes=Buffer.from(encoded,'base64');if(!bytes.length||bytes.length>2*1024*1024||bytes.toString('base64')!==encoded)throw fail(400,'SVG 文件编码不完整或超过 2 MB。');return bytes;
+}
+function diagnostic(stage,error){
+ const labels={provider:'连接 Recraft',response:'读取返回格式',decode:'解码 SVG', 'source-storage':'保存原文件',validation:'检查 SVG','image-storage':'保存显示文件','source-read':'读取原文件'};
+ const reason=error.svgReason,detail=reason?'（'+reason.code+(reason.symbol?' / '+reason.symbol:'')+'）':'';
+ return (labels[stage]||'处理文件')+'未通过'+detail+'。未自动重试；保留计费记录。';
+}
 export function createSvgLab({env=process.env,fetchImpl=fetch,now=()=>Date.now(),timeoutMs=120000}={}){
  const directory=env.FRIDGE_DATA_DIR,folder=directory&&join(directory,'svg-lab'),file=folder&&join(folder,'state.json');
  const enabled=env.SVG_LAB_ENABLED==='true'&&!!directory&&!!env.RECRAFT_API_TOKEN;
@@ -30,7 +39,8 @@ export function createSvgLab({env=process.env,fetchImpl=fetch,now=()=>Date.now()
  if(s?.version!==1||!Number.isSafeInteger(s.usedUnits)||s.usedUnits<0||typeof s.priceMismatch!=='boolean'||!Array.isArray(s.rounds)||s.rounds.length>60||!Array.isArray(s.styles)||s.styles.length>60)throw Error('Invalid SVG storage');const seen=new Set();let sum=0;
  for(const r of s.rounds){if(!uuid(r.id)||seen.has(r.id)||!['preparing','ready','partial','failed','interrupted'].includes(r.status)||!Number.isSafeInteger(r.reservedUnits)||r.reservedUnits<1||!Number.isSafeInteger(r.accountedUnits)||r.accountedUnits<0||!Number.isFinite(Date.parse(r.at)))throw Error('Invalid round');seen.add(r.id);sum+=r.accountedUnits;
  const d=r.input;if(!d||typeof d.name!=='string'||!d.name.trim()||d.name.length>60||typeof d.prompt!=='string'||d.prompt.length>1600||!Object.hasOwn(SVG_MODELS,d.model)||!['precise','flexible'].includes(d.match)||!(d.referenceHash===null||/^[a-f0-9]{64}$/.test(d.referenceHash)))throw Error('Invalid round input');
- if(!Array.isArray(r.images)||r.images.length>2||r.images.some((image,i)=>image.slot!==i||!Number.isSafeInteger(image.bytes)||image.bytes<1||image.bytes>2*1024*1024||!/^[a-f0-9]{64}$/.test(image.sha256)))throw Error('Invalid images');
+ if(!Array.isArray(r.images)||r.images.length>2||r.images.some((image,i)=>!Number.isInteger(image.slot)||image.slot<0||image.slot>1||r.images.slice(0,i).some(x=>x.slot===image.slot)||!Number.isSafeInteger(image.bytes)||image.bytes<1||image.bytes>2*1024*1024||!/^[a-f0-9]{64}$/.test(image.sha256)))throw Error('Invalid images');
+ if(r.sources!==undefined&&(!Array.isArray(r.sources)||r.sources.length>2||r.sources.some((x,i)=>x.slot!==i||!Number.isSafeInteger(x.bytes)||x.bytes<1||x.bytes>2*1024*1024||!/^[a-f0-9]{64}$/.test(x.sha256)||!['provider','upload'].includes(x.origin))))throw Error('Invalid sources');
  if(['ready','partial'].includes(r.status)&&!r.images.length)throw Error('Missing images');if(r.choice!==null&&!r.images.some(i=>i.slot===r.choice))throw Error('Invalid choice');if(r.error!==undefined&&(typeof r.error!=='string'||r.error.length>200))throw Error('Invalid error');
  }
  if(sum!==s.usedUnits)throw Error('Invalid budget ledger');
@@ -49,7 +59,7 @@ export function createSvgLab({env=process.env,fetchImpl=fetch,now=()=>Date.now()
  if(state.usedUnits+units>SVG_BUDGET_UNITS)throw fail(429,'这轮会超过本次 $5 的页面预算，已停止生成。');
  const next=structuredClone(state),round={id:raw.requestId,input:data,at:new Date(now()).toISOString(),status:'preparing',reservedUnits:units,accountedUnits:units,reportedUnits:null,images:[],choice:null};next.usedUnits+=units;next.rounds.push(round);await save(next);busy=true;return {round,style};});
  if(reserved.duplicate)return reserved.duplicate;
- let output=null,failure=null,reported=null,styleId=null;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+ let output=[],sources=[],failure=null,reported=null,styleId=null,stage='provider';const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
  try{
  try{
  const body={model:model.model,prompt:`${data.name}. ${data.prompt}\nOne isolated object, consistent proportions, no text labels, genuine editable SVG paths.`,n:2,size:'1:1',response_format:'b64_json',style_match:data.match};
@@ -58,18 +68,45 @@ export function createSvgLab({env=process.env,fetchImpl=fetch,now=()=>Date.now()
  if(!response.ok){await response.body?.cancel().catch(()=>{});throw fail(502,response.status===401||response.status===403?'Recraft 鉴权或权限未通过，预算预留保留。':response.status===402?'Recraft API 余额不足，请核对充值的是 API units。':'Recraft 暂时未完成生成，未自动重试，预算预留保留。');}
  const result=await jsonResponse(response,6500000);if(Number.isSafeInteger(result.credits)&&result.credits>=0&&result.credits<=1000000)reported=result.credits;
  if(uuid(result.style_id))styleId=result.style_id;
- if(!Array.isArray(result.data)||result.data.length<1||result.data.length>2)throw Error('Invalid result');output=[];
+ stage='response';if(!Array.isArray(result.data)||result.data.length<1||result.data.length>2)throw Error('Invalid result');
+ // Quarantine every decoded original before checking either SVG. Never serve these files.
  for(const [slot,entry] of result.data.entries()){
- if(typeof entry.b64_json!=='string'||entry.b64_json.length>2800000||! /^[A-Za-z0-9+/]+={0,2}$/.test(entry.b64_json))throw Error('Invalid SVG data');const decoded=Buffer.from(entry.b64_json,'base64');if(decoded.toString('base64')!==entry.b64_json)throw Error('Invalid base64');const clean=safeSvg(new TextDecoder('utf-8',{fatal:true}).decode(decoded));
- const name=reserved.round.id+'-'+slot+'.svg';await atomic(join(folder,name),clean);output.push({slot,bytes:Buffer.byteLength(clean),sha256:hash(clean)});
+ stage='decode';const decoded=decode(entry?.b64_json);
+ stage='source-storage';await atomic(join(folder,reserved.round.id+'-'+slot+'.source.svg'),decoded);
+ sources.push({slot,bytes:decoded.length,sha256:hash(decoded),origin:'provider'});
  }
- }catch(e){failure=e.status?e.message:controller.signal.aborted?'等待生成超过两分钟，未自动重试；上游可能已扣费，预算预留保留。':'返回的 SVG 格式暂不支持或文件未保存，未自动重试；请保留本轮记录核对。';}
- return await serial(async()=>{const next=structuredClone(state),r=next.rounds.find(r=>r.id===reserved.round.id);r.images=output||[];r.status=failure?(r.images.length?'partial':'failed'):r.images.length===2?'ready':'partial';if(failure)r.error=failure;
+ await serial(async()=>{const next=structuredClone(state);next.rounds.find(r=>r.id===reserved.round.id).sources=sources;await save(next);});
+ for(const source of sources){stage='validation';const bytes=await readFile(join(folder,reserved.round.id+'-'+source.slot+'.source.svg'));const clean=safeSvg(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ stage='image-storage';await atomic(join(folder,reserved.round.id+'-'+source.slot+'.svg'),clean);output.push({slot:source.slot,bytes:Buffer.byteLength(clean),sha256:hash(clean)});}
+ }catch(e){failure=e.status&&stage==='provider'?e.message:controller.signal.aborted?'等待生成超过两分钟，未自动重试；上游可能已扣费，预算预留保留。':diagnostic(stage,e);}
+ return await serial(async()=>{const next=structuredClone(state),r=next.rounds.find(r=>r.id===reserved.round.id);r.images=output;r.sources=sources;r.status=failure?(r.images.length?'partial':'failed'):r.images.length===2?'ready':'partial';if(failure)r.error=failure;
  r.reportedUnits=reported;if(reported!==null){next.usedUnits+=reported-r.accountedUnits;r.accountedUnits=reported;if(reported>r.reservedUnits)next.priceMismatch=true;}
  if(styleId&&ref&&!next.styles.some(s=>s.hash===ref.hash&&s.family===model.family))next.styles.push({hash:ref.hash,family:model.family,id:styleId});await save(next);return publicRound(r);});
  }finally{clearTimeout(timer);busy=false;}
  }
+ // This operation only reads/imports files and runs the local checker. It never calls Recraft.
+ async function recover(raw={}){
+ await load();if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!['id','files'].includes(k))||!uuid(raw.id)||raw.files!==undefined&&(!Array.isArray(raw.files)||raw.files.length<1||raw.files.length>2))throw fail(400,'请选择原试画记录和最多两份 SVG 原文件。');
+ const uploads=raw.files?.map(decode);
+ return serial(async()=>{
+ if(busy)throw fail(409,'请等正在生成的图案保存完成。');
+ const next=structuredClone(state),r=next.rounds.find(r=>r.id===raw.id);if(!r)throw fail(404,'找不到这一轮试画。');
+ if(r.status==='preparing')throw fail(409,'这一轮还在生成。');
+ if(uploads&&(r.images.length||r.sources?.length))throw fail(409,'这一轮已有保存文件，请直接重新检查。');
+ if(!uploads&&!r.sources?.length)throw fail(409,'旧版未保留原文件。请从 Recraft 下载原 SVG 后导入；不会重新生成或扣费。');
+ if(uploads){r.sources=[];for(const [slot,bytes] of uploads.entries()){await atomic(join(folder,r.id+'-'+slot+'.source.svg'),bytes);r.sources.push({slot,bytes:bytes.length,sha256:hash(bytes),origin:'upload'});}await save(next);}
+ let failure=null;for(const source of r.sources){let stage='source-read';try{
+ const bytes=await readFile(join(folder,r.id+'-'+source.slot+'.source.svg'));if(bytes.length!==source.bytes||hash(bytes)!==source.sha256)throw Error('Hash mismatch');
+ stage='validation';const clean=safeSvg(new TextDecoder('utf-8',{fatal:true}).decode(bytes));stage='image-storage';await atomic(join(folder,r.id+'-'+source.slot+'.svg'),clean);
+ r.images=r.images.filter(x=>x.slot!==source.slot);r.images.push({slot:source.slot,bytes:Buffer.byteLength(clean),sha256:hash(clean)});
+ }catch(e){failure=diagnostic(stage,e);}}
+ r.images.sort((a,b)=>a.slot-b.slot);r.status=r.images.length===2?'ready':r.images.length?'partial':'failed';if(failure)r.error=failure;else delete r.error;
+ if(r.choice!==null&&!r.images.some(x=>x.slot===r.choice))r.choice=null;
+ await save(next);return publicRound(r);
+ });
+ }
  async function choose({id,slot}={}){await load();if(!uuid(id)||!Number.isInteger(slot)||slot<0||slot>1)throw fail(400,'请选择一张已完成的图。');return serial(async()=>{const next=structuredClone(state),r=next.rounds.find(r=>r.id===id);if(!r||!['ready','partial'].includes(r.status)||!r.images.some(i=>i.slot===slot))throw fail(409,'这张图还没有保存好。');r.choice=slot;await save(next);return publicRound(r);});}
  async function image(id,slot){const r=await get(id),index=Number(slot);if(!Number.isInteger(index)||!r.images.some(i=>i.slot===index))throw fail(404,'找不到这张图。');const data=await readFile(join(folder,id+'-'+index+'.svg'));if(hash(data)!==r.images.find(i=>i.slot===index).sha256)throw fail(503,'图案文件校验不一致，请保留文件检查。');return data;}
- return {config,get,generate,choose,image,exportState:async()=>{await load();await queue;return structuredClone(state);}};
+ return {config,get,generate,recover,choose,image,exportState:async()=>{await load();await queue;return structuredClone(state);}};
 }
+

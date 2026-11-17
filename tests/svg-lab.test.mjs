@@ -18,7 +18,7 @@ test('SVG parser accepts static paths and local gradients, removes comments and 
  assert.match(safeSvg(rawSvg),/<rect/);
  assert.match(safeSvg('<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="a"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path d="M0 0" fill="url(#a)"/></svg>'),/url\(#a\)/);
  assert.doesNotMatch(safeSvg('<svg><!-- marker --><rect style="fill:#fff;stroke:brown" width="1" height="1"/></svg>'),/marker|style=/);
- for(const bad of ['<svg><script>alert(1)</script></svg>','<svg onload="alert(1)"></svg>','<!DOCTYPE svg [<!ENTITY a SYSTEM "file:///etc/passwd">]><svg>&a;</svg>','<svg><foreignObject/></svg>','<svg><image href="https://evil.example/a"/></svg>','<svg><path fill="url(https://evil.example/a)"/></svg>','<svg><style>path{fill:red}</style></svg>','<svg><path style="fill: url(&#35;x);background:url(https://evil.example)"/></svg>','<svg><path style="filter:blur(1px)"/></svg>','<svg><?xml-stylesheet href="https://evil.example/x"?></svg>','<svg><use href="#x"/></svg>','<svg xmlns="https://evil.example"/>'])assert.throws(()=>safeSvg(bad));
+ for(const bad of ['<svg><script>alert(1)</script></svg>','<svg onload="alert(1)"></svg>','<!DOCTYPE svg [<!ENTITY a SYSTEM "file:///etc/passwd">]><svg>&a;</svg>','<svg><foreignObject/></svg>','<svg><image href="https://evil.example/a"/></svg>','<svg><path fill="url(https://evil.example/a)"/></svg>','<svg><style>path{fill:url(https://evil.example)}</style></svg>','<svg><path style="fill: url(&#35;x);background:url(https://evil.example)"/></svg>','<svg><path style="filter:blur(1px)"/></svg>','<svg><?xml-stylesheet href="https://evil.example/x"?></svg>','<svg><use href="#x"/></svg>','<svg xmlns="https://evil.example"/>'])assert.throws(()=>safeSvg(bad));
  assert.throws(()=>safeSvg('x'.repeat(2*1024*1024+1)));
  assert.throws(()=>safeSvg('<svg>'+'<g>'.repeat(50)+'</g>'.repeat(50)+'</svg>'));
 });
@@ -77,6 +77,8 @@ test('owner-only page, API and image downloads; old MCP and inventory unaffected
  for(const path of ['/api/svg-lab/config','/api/svg-lab/round?id='+randomUUID(),'/api/svg-lab/image?id='+randomUUID()+'&slot=0','/api/svg-lab/backup'])assert.equal((await fetch(base+path)).status,401);
  const login=await post('/session',{password:config.password},{origin:config.origin}),cookie=login.headers.get('set-cookie').split(';')[0];
  assert.equal((await post('/api/svg-lab/generate',request(),{cookie,origin:'https://evil.example'})).status,403);assert.equal((await post('/api/svg-lab/generate',request(),{origin:config.origin})).status,401);
+ assert.equal((await post('/api/svg-lab/recover',{id:randomUUID()},{origin:config.origin})).status,401);
+ assert.equal((await post('/api/svg-lab/recover',{id:randomUUID()},{cookie,origin:'https://evil.example'})).status,403);
  const r=await (await post('/api/svg-lab/generate',request(),{cookie,origin:config.origin})).json();assert.equal(r.status,'ready');const image=await fetch(base+'/api/svg-lab/image?id='+r.id+'&slot=0&download=1',{headers:{cookie}});assert.equal(image.status,200);assert.match(image.headers.get('content-disposition'),/attachment/);assert.match(image.headers.get('content-security-policy'),/sandbox/);assert.doesNotMatch(await image.text(),/script|recraft-private/);
  assert.equal((await post('/api/svg-lab/choose',{id:r.id,slot:0},{cookie,origin:'https://evil.example'})).status,403);
  assert.equal((await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'})).status,401);const old=await (await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'fridge_inspect',arguments:{}}},{Authorization:'Bearer '+config.secret})).json();assert.equal(old.result.isError,false);assert.equal(store.snapshot().revision,0);assert.equal((await fetch(base+'/health')).status,200);
@@ -84,4 +86,27 @@ test('owner-only page, API and image downloads; old MCP and inventory unaffected
 test('standalone page embeds exact client scripts and never needs a key or external assets',async()=>{
  const {spawnSync}=await import('node:child_process');const built=spawnSync(process.execPath,['build-svg-lab-preview.mjs'],{cwd:new URL('..',import.meta.url),encoding:'utf8'});assert.equal(built.status,0,built.stderr);
  const html=await readFile(new URL('../svg-lab-preview.html',import.meta.url),'utf8'),js=await readFile(new URL('../public/svg-lab.js',import.meta.url),'utf8');assert.ok(html.includes(js.replace("import {samples} from './svg-lab-samples.js';",'')));assert.match(html,/window.SVG_LAB_PREVIEW=true/);assert.doesNotMatch(html,/<(?:script|link)[^>]+(?:src|href)="\//);assert.doesNotMatch(html,/recraft-private-test-key|RECRAFT_API_TOKEN/);
+});
+
+test('normal SVG export metadata and class styles are accepted; dangerous CSS remains blocked',()=>{
+ const source='<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xml:space="preserve"><metadata><anything>ignored</anything></metadata><style type="text/css"><![CDATA[.st0{fill:#abc;stroke-width:2}]]></style><path class="st0" d="M0 0L10 10"/></svg>';
+ const clean=safeSvg(source);assert.match(clean,/class="st0"/);assert.match(clean,/\.st0\{fill:#abc;stroke-width:2\}/);assert.doesNotMatch(clean,/metadata|anything|xml:space/);
+ assert.match(safeSvg('<svg><path fill="url( &quot;#a&quot; )"/></svg>'),/url\(#a\)/);
+ for(const css of ['@import "https://evil.example";','.a{fill:url(https://evil.example)}','.a{background:red}','.a{fill:red}garbage','.a{fill:var(--evil)}'])assert.throws(()=>safeSvg('<svg><style>'+css+'</style></svg>'));
+});
+test('both originals survive a validation failure; free recheck never invokes model or changes ledger',async t=>{
+ const f=await fixture(t);let calls=0;const unsafe='<svg><script>alert(1)</script></svg>',lab=createSvgLab({...f,fetchImpl:async()=>{calls++;return answer({data:[unsafe,rawSvg].map(s=>({b64_json:Buffer.from(s).toString('base64')}))});}});
+ const r=await lab.generate(request());assert.equal(r.status,'failed');assert.equal(r.sources.length,2);assert.match(r.error,/检查 SVG.*ELEMENT \/ script/);
+ assert.equal(await readFile(join(f.dir,'svg-lab',r.id+'-0.source.svg'),'utf8'),unsafe);assert.equal(await readFile(join(f.dir,'svg-lab',r.id+'-1.source.svg'),'utf8'),rawSvg);
+ const restarted=createSvgLab({...f,fetchImpl:async()=>{calls++;throw Error('No paid retry');}}),checked=await restarted.recover({id:r.id});assert.equal(checked.status,'partial');assert.equal(checked.images[0].slot,1);assert.equal(checked.accountedUnits,105);assert.equal((await restarted.config()).usedUnits,105);assert.equal(calls,1);assert.match((await restarted.image(r.id,1)).toString(),/<rect/);
+ await assert.rejects(restarted.recover({id:r.id,files:[Buffer.from(rawSvg).toString('base64')]}),{status:409});
+ await writeFile(join(f.dir,'svg-lab',r.id+'-1.source.svg'),'<svg/>');const tampered=await restarted.recover({id:r.id});assert.match(tampered.error,/读取原文件/);assert.equal(calls,1);
+});
+test('legacy failed round can import originals without spending; invalid imports and unsafe SVG are blocked',async t=>{
+ const f=await fixture(t);let calls=0;const lab=createSvgLab({...f,fetchImpl:async()=>{calls++;return answer({data:[]});}}),r=await lab.generate(request()),file=join(f.dir,'svg-lab','state.json');
+ const saved=JSON.parse(await readFile(file));delete saved.rounds[0].sources;await writeFile(file,JSON.stringify(saved));
+ const legacy=createSvgLab({...f,fetchImpl:async()=>{calls++;throw Error('No paid retry');}});await assert.rejects(legacy.recover({id:r.id}),{status:409});
+ for(const input of [{id:'../bad'}, {id:r.id,files:['not base64']},{id:r.id,files:[]},{id:r.id,files:['a','a','a']},{id:r.id,secret:'bad'}])await assert.rejects(legacy.recover(input),{status:400});
+ const imported=await legacy.recover({id:r.id,files:[Buffer.from(rawSvg).toString('base64')]});assert.equal(imported.status,'partial');assert.equal(imported.sources[0].origin,'upload');assert.equal(imported.accountedUnits,105);assert.equal((await legacy.config()).usedUnits,105);assert.equal(calls,1);
+ const reload=createSvgLab({...f});assert.equal((await reload.get(r.id)).sources[0].origin,'upload');
 });
