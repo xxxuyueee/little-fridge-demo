@@ -1,6 +1,6 @@
 // Push only. Never cache authenticated pages, API data, diary entries or secrets.
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
-const allowed=new Set(['/','/table/','/#inside','/notifications/','/notifications/#feeding']);
+const allowed=new Set(['/corner/','/corner/#nest','/','/table/','/#inside','/notifications/','/notifications/#feeding']);
 self.addEventListener('push',event=>{let data={};try{data=event.data?.json()||{};}catch{}const url=allowed.has(data.url)?data.url:'/';const body=typeof data.body==='string'&&data.body.length<=100?data.body:"小冰箱有新消息。";event.waitUntil(self.registration.showNotification('小冰箱',{body,icon:'/logo.png',badge:'/logo.png',tag:typeof data.tag==='string'?data.tag.slice(0,64):'little-fridge',data:{url}}));});
 self.addEventListener('notificationclick',event=>{event.notification.close();const path=allowed.has(event.notification.data?.url)?event.notification.data.url:'/';const target=new URL(path,self.location.origin).href;event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows)if(new URL(client.url).origin===self.location.origin){try{await client.navigate(target);return await client.focus();}catch{}}return self.clients.openWindow(target);})());});
