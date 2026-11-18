@@ -12,9 +12,9 @@ export const NAV_ICONS={
  draw:'<path d="m14 5 5-3 3 3-3 5-7 7-5-5 7-7Z"/><path d="m14 5 5 5M7 12c-5 0-1 7-5 9 5 1 9-2 9-5"/>',
  touch:'<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2M3.5 8a7 7 0 0 0 0 8m17-8a7 7 0 0 1 0 8"/>'
 };
-export const NAV_ITEMS=[{key:'fridge',label:'冰箱',href:'/'},{key:'table',label:'餐桌',href:'/table/'},{key:'corner',label:'涧的角落',href:'/corner/'},{key:'bell',label:'门铃与提醒',href:'/notifications/'}];
+export const NAV_ITEMS=[{key:'fridge',label:'冰箱',href:'/'},{key:'table',label:'餐桌',href:'/table/'},{key:'corner',label:'涧的角落',href:'/corner/'},{key:'todo',label:'清单',href:'/todo/'},{key:'bell',label:'门铃与提醒',href:'/notifications/'}];
 export const TOOL_ITEMS=[{key:'taste',label:'餐桌试吃',href:'/taste-lab/'},{key:'draw',label:'图案试画',href:'/svg-lab/'},{key:'touch',label:'触感测试',href:'/haptics/'}];
-export const FUTURE_ITEMS=[{key:'todo',label:'清单'},{key:'album',label:'相册'},{key:'cycle',label:'周期'}];
+export const FUTURE_ITEMS=[{key:'album',label:'相册'},{key:'cycle',label:'周期'}];
 export function navIcon(key){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${NAV_ICONS[key]}</svg>`;}
 export function renderHouseNav(active){const link=item=>`<a class="house-entry${active===item.key?' is-current':''}" href="${item.href}"${active===item.key?' aria-current="page"':''}>${navIcon(item.key)}<span>${item.label}</span></a>`;
  return `<!-- house-nav:start --><nav class="house-nav" aria-label="家里的位置"><div class="house-nav-grid">${NAV_ITEMS.map(link).join('')}<details class="house-tools${TOOL_ITEMS.some(i=>i.key===active)?' is-current':''}"><summary class="house-entry">${navIcon('tools')}<span>工具间</span></summary><div class="house-tools-panel">${TOOL_ITEMS.map(link).join('')}</div></details></div></nav><!-- house-nav:end -->`;}
@@ -23,6 +23,7 @@ export const PAGE_BRANDS={
  fridge:{name:'little fridge',label:'冰箱'},
  table:{name:'little table',label:'餐桌'},
  corner:{name:'little corner',label:'涧的角落'},
+ todo:{name:'little list',label:'清单'},
  bell:{name:'little bell',label:'门铃与提醒'},
  taste:{name:'little taste',label:'餐桌试吃'},
  draw:{name:'little studio',label:'图案试画'},
