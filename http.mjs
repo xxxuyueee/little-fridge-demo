@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
 import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
-const cornerAssets={'/corner.css':['corner.css','text/css'],'/corner.js':['corner.js','text/javascript'],'/nest-ui.js':['nest-ui.js','text/javascript'],'/nest.css':['nest.css','text/css']};
+const cornerAssets={'/corner.css':['corner.css','text/css'],'/corner.js':['corner.js','text/javascript'],'/nest-animals.js':['nest-animals.js','text/javascript'],'/nest-ui.js':['nest-ui.js','text/javascript'],'/nest.css':['nest.css','text/css']};
 const menuAssets={'/menu-ui.js':['menu-ui.js','text/javascript']};
 const svgAssets={'/svg-lab.js':['svg-lab.js','text/javascript'],'/svg-lab.css':['svg-lab.css','text/css'],'/svg-lab-samples.js':['svg-lab-samples.js','text/javascript']};
 const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js','text/javascript']};
