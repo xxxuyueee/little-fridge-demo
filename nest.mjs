@@ -8,11 +8,12 @@ export const NEST_COPY={human:{lean:'我要靠靠🥺',nest:'可以窝窝吗🥺
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 const requestId={type:'string',format:'uuid'},expectedRevision={type:'integer',minimum:0};
 export const NEST_TOOLS=[
+ {name:'corner_nest_guidance',description:'只读当前陪伴提示，返回 active、mode、guidance；未开启或起来了时 guidance 为 null。不含邀请、时间、版本或日记，不切档、不发推送。无需参数。',inputSchema:schema({})},
  {name:'corner_nest_inspect',description:'看靠靠／窝窝／睡睡当前状态、发起人的原话和 revision，不含日记。没有倒计时。',inputSchema:schema({})},
  {name:'corner_nest_set',description:'涧发起或换到靠靠(lean)、窝窝(nest)、睡睡(sleep)。用 inspect 的 expectedRevision，requestId 为新 UUID；重试沿用。向已开启门铃的设备发送对应邀请，受免打扰限制。不会自动结束。',inputSchema:schema({requestId,expectedRevision,mode:{type:'string',enum:Object.keys(NEST_MODES)}},['requestId','expectedRevision','mode'])},
  {name:'corner_nest_end',description:'涧说「起来了」，结束当前窝窝。先 inspect 获取 expectedRevision；重试沿用 requestId。',inputSchema:schema({requestId,expectedRevision},['requestId','expectedRevision'])}
 ];
-export const NEST_INSTRUCTIONS='靠靠／窝窝／睡睡由樾在网页、涧在 MCP 任一方发起。corner_nest_inspect 读取状态和原话；依 guidance 调整陪伴语气，没有计时器，不自动结束，只有明确说起来了才调用 corner_nest_end。切档与结束前读取 revision，冲突先重读。推送不保证对方已看到；樾发起的邀请在工具读取时收到，不会唤醒未运行的聊天。';
+export const NEST_INSTRUCTIONS='靠靠／窝窝／睡睡由樾在网页、涧在 MCP 任一方发起。只需陪伴提示时用 corner_nest_guidance，返回当前 active、mode、guidance，未开启时 guidance 为 null；corner_nest_inspect 读取完整状态和原话；依 guidance 调整陪伴语气，没有计时器，不自动结束，只有明确说起来了才调用 corner_nest_end。切档与结束前读取 revision，冲突先重读。推送不保证对方已看到；樾发起的邀请在工具读取时收到，不会唤醒未运行的聊天。';
 function object(value,keys){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k)))throw fail(400,'窝窝字段不对。');}
 const validTime=t=>typeof t==='string'&&Number.isFinite(Date.parse(t));
 function validateEvent(e){if(!e||!uuid(e.id)||!['human','agent'].includes(e.actor)||!(typeof e.mode==='string'&&Object.hasOwn(NEST_MODES,e.mode))||!['set','end'].includes(e.action)||!validTime(e.at))throw Error('Invalid event');}
@@ -25,7 +26,7 @@ export function createNest({env=process.env,now=()=>Date.now()}={}){
  async function save(next){const temp=file+'.'+randomUUID()+'.tmp';try{await mkdir(directory,{recursive:true});const encoded=JSON.stringify(next);if(Buffer.byteLength(encoded)>8*1024*1024)throw Error('Full');await writeFile(temp,encoded,{mode:0o600});await rename(temp,file);}catch{throw fail(503,'没存上。再试一次？');}finally{await unlink(temp).catch(()=>{});}state=next;}
  async function inspect(){await load();await queue;return view(state);}
  async function perform(name,args={},actor='agent'){
- const tool=NEST_TOOLS.find(t=>t.name===name);if(!tool)throw fail(400,'窝窝操作不对。');object(args,Object.keys(tool.inputSchema.properties));if(tool.inputSchema.required.some(k=>!Object.hasOwn(args,k)))throw fail(400,'窝窝字段没填全。');if(name==='corner_nest_inspect')return inspect();
+ const tool=NEST_TOOLS.find(t=>t.name===name);if(!tool)throw fail(400,'窝窝操作不对。');object(args,Object.keys(tool.inputSchema.properties));if(tool.inputSchema.required.some(k=>!Object.hasOwn(args,k)))throw fail(400,'窝窝字段没填全。');if(name==='corner_nest_inspect')return inspect();if(name==='corner_nest_guidance'){const {active,mode,guidance}=await inspect();return {active,mode,guidance};}
  if(!uuid(args.requestId)||!Number.isSafeInteger(args.expectedRevision)||args.expectedRevision<0||name==='corner_nest_set'&&!(typeof args.mode==='string'&&Object.hasOwn(NEST_MODES,args.mode)))throw fail(400,'窝窝档位或编号不对。');if(!['human','agent'].includes(actor))throw fail(400,'窝窝发起人不对。');
  const fingerprint=createHash('sha256').update(JSON.stringify([name,actor,args.expectedRevision,args.mode??null])).digest('hex');await load();return serial(async()=>{
  const old=state.requests.find(r=>r.id===args.requestId);if(old){if(old.hash!==fingerprint)throw fail(409,'这次窝窝的内容变了。');return {...structuredClone(old.result),duplicate:true};}

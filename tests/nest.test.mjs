@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {once} from 'node:events';
 import webpush from 'web-push';
-import {createNest,NEST_COPY} from '../nest.mjs';
+import {createNest,NEST_COPY,NEST_MODES} from '../nest.mjs';
 import {createCorner} from '../corner.mjs';
 import {createPush,PUSH_DEFAULTS} from '../push.mjs';
 import {createStore} from '../store.mjs';
@@ -59,9 +59,25 @@ test('authenticated webpage and MCP share nest; web actions cannot read diary or
  const data={tool:'corner_nest_set',args:{mode:'nest',requestId:randomUUID(),expectedRevision:0}};assert.equal((await post('/api/corner/nest',data,{cookie,origin:'https://other.example'})).status,403);assert.equal((await post('/api/corner/nest',{...data,args:{...data.args,actor:'agent'}},headers)).status,400);
  const saved=await (await post('/api/corner/nest',data,headers)).json();assert.equal(saved.lastEvent.actor,'human');assert.equal(saved.lastEvent.text,'可以窝窝吗🥺👉👈');
  const rpc=(name,args,secret=config.secret)=>post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},{authorization:'Bearer '+secret});assert.equal((await rpc('corner_nest_inspect',{},'wrong')).status,401);
+ assert.equal((await rpc('corner_nest_guidance',{},'wrong')).status,401);
+ const guidance=await (await rpc('corner_nest_guidance',{})).json();assert.equal(guidance.result.isError,false);assert.deepEqual(JSON.parse(guidance.result.content[0].text),{active:true,mode:'nest',guidance:NEST_MODES.nest.guidance});
  const read=await (await rpc('corner_nest_inspect',{})).json();assert.equal(JSON.parse(read.result.content[0].text).lastEvent.invitation,'樾想窝窝💓');
  await rpc('corner_nest_set',{mode:'sleep',expectedRevision:1,requestId:randomUUID()});assert.equal((await (await fetch(base+'/api/corner/nest',{headers})).json()).lastEvent.text,'闭眼。我在。');
  await corner.perform('corner_diary_write',{requestId:randomUUID(),text:'secret-diary-marker'});assert.equal((await post('/api/corner/nest',{tool:'corner_diary_read',args:{}},headers)).status,400);assert.doesNotMatch(await (await fetch(base+'/api/corner/nest',{headers})).text(),/secret-diary|entries/);assert.equal((await fetch(base+'/api/corner/diary',{headers})).status,404);
  assert.equal((await (await rpc('fridge_inspect',{})).json()).result.isError,false);assert.equal(store.snapshot().revision,0);assert.equal((await fetch(base+'/health')).status,200);
  const sw=await (await fetch(base+'/sw.js')).text();assert.match(sw,/'\/corner\/#nest'/);assert.doesNotMatch(sw,/caches\.open/);
+});
+
+test('guidance-only tool returns the current instruction without metadata or writes',async t=>{
+ const f=await fixture(t),nest=createNest(f),read=()=>nest.perform('corner_nest_guidance',{});
+ assert.deepEqual(await read(),{active:false,mode:null,guidance:null});await assert.rejects(readFile(join(f.directory,'corner-nest.json')),{code:'ENOENT'});
+ let revision=0;
+ for(const mode of ['lean','nest','sleep']){
+  await set(nest,mode,revision++,'human');const before=await readFile(join(f.directory,'corner-nest.json'),'utf8');
+  assert.deepEqual(await read(),{active:true,mode,guidance:NEST_MODES[mode].guidance});
+  assert.deepEqual(await createNest(f).perform('corner_nest_guidance',{}),{active:true,mode,guidance:NEST_MODES[mode].guidance});
+  assert.equal(await readFile(join(f.directory,'corner-nest.json'),'utf8'),before);
+ }
+ await assert.rejects(nest.perform('corner_nest_guidance',{mode:'lean'}),{status:400});
+ await end(nest,revision);assert.deepEqual(await read(),{active:false,mode:null,guidance:null});
 });

@@ -16,6 +16,8 @@
 
 ## 状态与 MCP
 
+`corner_nest_guidance` 无参数，只返回当前 `{active, mode, guidance}`。未开启或起来了后返回 `{active:false, mode:null, guidance:null}`。只想调取陪伴提示时使用，不包含发起人、邀请、时间、版本或日记；不写状态，不切档，不调用模型或推送。需要切档／结束所用的 revision 时仍调用 inspect。
+
 `corner_nest_inspect` 读取档位、发起人、原话、guidance 和 revision。`corner_nest_set` 传 mode (`lean/nest/sleep`)、expectedRevision、新 UUID requestId；`corner_nest_end` 传 expectedRevision、requestId。同一次操作重试沿用编号与资料；重放返回 duplicate，不重复写入或发推送。两边同时修改会产生版本冲突，重新读取后再操作。
 
 guidance 表达三档陪伴节奏，交给涧在聊天中遵循；小冰箱不会直接改写聊天客户端的系统提示或唤醒未运行的模型。樾发起时邀请保存在状态里，涧下次调用 inspect 可以读到，不向樾自己发通知。切档保留本次开始时间；结束后只显示最后一句，不存在自动续窝。
