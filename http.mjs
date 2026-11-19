@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { TOOLS, ZONES, FRIDGE_INSTRUCTIONS } from './store.mjs';
 import { createBackup, parseBackup, BACKUP_MAX_BYTES } from './backup.mjs';
-const cornerAssets={'/corner.css':['corner.css','text/css'],'/corner.js':['corner.js','text/javascript']};
+const cornerAssets={'/corner.css':['corner.css','text/css'],'/corner.js':['corner.js','text/javascript'],'/nest-animals.js':['nest-animals.js','text/javascript'],'/nest-ui.js':['nest-ui.js','text/javascript'],'/nest.css':['nest.css','text/css']};
 const menuAssets={'/menu-ui.js':['menu-ui.js','text/javascript']};
 const svgAssets={'/svg-lab.js':['svg-lab.js','text/javascript'],'/svg-lab.css':['svg-lab.css','text/css'],'/svg-lab-samples.js':['svg-lab-samples.js','text/javascript']};
 const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js','text/javascript']};
@@ -127,6 +127,11 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         }
         if(path.startsWith('/api/corner/')) {
           if(demo||demoData||!store.persistent)return json(403,{error:'体验版不保存私人角落。'});
+          if(path==='/api/corner/nest'&&req.method==='GET')return json(200,await corner.nestInspect());
+          if(path==='/api/corner/nest'&&req.method==='POST'){
+            if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+            const data=await body(req,2048);return json(200,await corner.nestAction(data?.tool,data?.args));
+          }
           if(path==='/api/corner/weather'&&req.method==='GET')return json(200,await weather.read());
           if(path==='/api/corner/state'&&req.method==='GET')return json(200,await corner.inspect());
           if(path==='/api/corner/visit'&&req.method==='POST'){
