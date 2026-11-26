@@ -20,7 +20,7 @@ test('single generation shared by actors, replay, restart, archive and comments,
  const comment={id:dish.id,requestId:randomUUID(),text:'葱香很舒服。'};await table.perform('table_comment',comment,'agent');await table.perform('table_comment',comment,'agent');
  let s=await table.inspect();assert.equal(s.meal.dishes[0].comments.length,1);assert.deepEqual(s.meal.dishes[0].tastedBy,['agent']);
  await assert.rejects(table.perform('table_clear',{expectedRevision:0}),{status:409});await table.perform('table_clear',{expectedRevision:s.revision});
- s=await table.inspect();assert.equal(s.meal,null);assert.equal(s.history.length,1);const old=await table.inspect(s.history[0].id);assert.equal(old.meal.dishes[0].text,dish.text);
+ s=await table.inspect();assert.equal(s.meal,null);assert.equal(s.history.length,1);const old=await table.inspect(s.history[0].id);assert.equal(old.meal.dishes[0].text,'葱香先散开，鸡肉柔软，入口温热，咸鲜后留着一点姜的清香。');assert.equal(Object.hasOwn(dish,'text'),false);
  const restart=createDiningTable({env,fetchImpl:async()=>{throw Error('Do not call');}});assert.deepEqual(await restart.inspect(s.history[0].id),old);
  assert.deepEqual(store.snapshot(),before);assert.doesNotMatch(await readFile(join(dir,'dining-table.json'),'utf8'),/private-test-key/);
 });

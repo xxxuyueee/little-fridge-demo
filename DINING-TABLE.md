@@ -1,6 +1,6 @@
 # 一起吃饭 · 餐桌第一版
 
-网页入口 `/table/`，首页底部“餐桌”。两人共用当前桌，可以通过网页或 MCP 端菜，最多每桌 12 道。DeepSeek 生成感官文字，涧通过工具读取后自行表达感受或留言。重复品尝不调用模型、不扣库存。收桌只归档，历史文字和留言仍能读取。
+网页入口 `/table/`，上方导航“餐桌”。两人共用当前桌，可以通过网页或 MCP 端菜，最多每桌 12 道。DeepSeek 生成感官文字，涧通过工具读取后自行表达感受或留言。重复品尝不调用模型、不扣库存。收桌只归档，历史文字和留言仍能读取。
 
 ## Render 配置（先合并审阅通过的 PR，再手动部署）
 
@@ -22,7 +22,7 @@
 
 ## MCP
 
-原 `/mcp` URL 和 Bearer Secret 沿用。新增 `table_inspect`、`table_serve`、`table_taste`、`table_comment`、`table_clear`。TypingMind 如仍只显示旧工具，刷新工具列表或重新连接原地址。
+原 `/mcp` URL 和 Bearer Secret 沿用。`table_inspect` 现在仅返回当前桌面状态；历史、菜品资料和留言分别通过 `table_history`、`table_recipe`、`table_comments` 读取。新增 `table_serve_again` 再次上桌，沿用旧体验或生成新体验二选一；原 `table_serve`、`table_taste`、`table_comment`、`table_clear` 保留。完整参数与部署说明见 `TABLE-TOOLS.md`。TypingMind 如仍只显示旧工具，刷新工具列表或重新连接原地址。
 
 上菜和留言使用调用方 UUID。相同编号和资料返回原结果，不重复生成；同编号不同资料拒绝。模型失败不会自动重试；确实需要重新生成时，作为一次新上菜使用新编号，会占一次额度。网页网络失败保留上菜编号于本标签会话中，刷新或重按继续确认沿用同一编号。
 
