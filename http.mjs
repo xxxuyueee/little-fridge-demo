@@ -178,7 +178,13 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         if(path.startsWith('/api/table/')) {
           if(demo||demoData||!store.persistent)return json(403,{error:'体验冰箱不启用正式餐桌。'});
           if(path==='/api/table/config'&&req.method==='GET')return json(200,await diningTable.config());
-          if(path==='/api/table/state'&&req.method==='GET')return json(200,await diningTable.inspect(new URL(req.url,'http://local').searchParams.get('mealId')||undefined));
+          if(path==='/api/table/state'&&req.method==='GET'){
+            const q=new URL(req.url,'http://local').searchParams;return json(200,await diningTable.webState({mealId:q.get('mealId')||undefined,dishId:q.get('dishId')||undefined}));
+          }
+          if((path==='/api/table/history'||path==='/api/table/comments')&&req.method==='GET'){
+            const args={};for(const [key,value]of new URL(req.url,'http://local').searchParams){if(Object.hasOwn(args,key))return json(400,{error:'查询条件不对。'});args[key]=['offset','limit'].includes(key)?(value.trim()?Number(value):NaN):value;}
+            return json(200,await diningTable.perform(path.endsWith('/history')?'table_history':'table_comments',args,'human'));
+          }
           if(path==='/api/table/backup'&&req.method==='GET'){
             res.setHeader('Content-Disposition','attachment; filename="little-fridge-dining-table.json"');
             return json(200,await diningTable.exportState());
