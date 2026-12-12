@@ -1,0 +1,988 @@
+{
+  "snapshot": "working tree",
+  "tools": [
+    {
+      "name": "fridge_inspect",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "string",
+            "enum": [
+              "all",
+              "inside",
+              "outside"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "fridge_store_food",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "食物名",
+            "maxLength": 60
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 1000000
+          },
+          "unit": {
+            "type": "string",
+            "description": "如盒、个、瓶",
+            "maxLength": 12
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "top",
+              "middle",
+              "drawer",
+              "door",
+              "freezer"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "real",
+              "imagined"
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "milk",
+              "eggs",
+              "apple",
+              "carrot",
+              "bread",
+              "cheese",
+              "jar",
+              "cake",
+              "bottle",
+              "fish",
+              "icecream",
+              "strawberry"
+            ]
+          },
+          "expiresOn": {
+            "type": "string",
+            "description": "可选保质期 YYYY-MM-DD",
+            "maxLength": 10
+          },
+          "note": {
+            "type": "string",
+            "description": "可选物品说明",
+            "maxLength": 240
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "quantity",
+          "unit",
+          "zone",
+          "kind",
+          "icon"
+        ]
+      }
+    },
+    {
+      "name": "fridge_take_food",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "先通过 fridge_inspect 获取的物品 ID",
+            "maxLength": 120
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 1000000
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "take",
+              "eat"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "quantity"
+        ]
+      }
+    },
+    {
+      "name": "fridge_move_food",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "先通过 fridge_inspect 获取的物品 ID",
+            "maxLength": 120
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "top",
+              "middle",
+              "drawer",
+              "door",
+              "freezer"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "zone"
+        ]
+      }
+    },
+    {
+      "name": "fridge_place_magnet",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "冰箱贴名字",
+            "maxLength": 40
+          },
+          "text": {
+            "type": "string",
+            "description": "留言或纪念内容",
+            "maxLength": 160
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "note",
+              "flower",
+              "heart",
+              "ticket",
+              "photo",
+              "star",
+              "letter"
+            ]
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0.12,
+            "maximum": 0.88
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0.12,
+            "maximum": 0.88
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -25,
+            "maximum": 25
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "style"
+        ]
+      }
+    },
+    {
+      "name": "fridge_move_magnet",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "先通过 fridge_inspect 获取的物品 ID",
+            "maxLength": 120
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0.12,
+            "maximum": 0.88
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0.12,
+            "maximum": 0.88
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -25,
+            "maximum": 25
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "name": "fridge_write_note",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "先通过 fridge_inspect 获取的物品 ID",
+            "maxLength": 120
+          },
+          "text": {
+            "type": "string",
+            "description": "新的留言",
+            "maxLength": 160
+          },
+          "label": {
+            "type": "string",
+            "description": "可选新名字",
+            "maxLength": 40
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "fridge_remove_magnet",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "先通过 fridge_inspect 获取的物品 ID",
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "table_inspect",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_history",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "from": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_recipe",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_comments",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "from": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_serve",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "ingredients": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "seasoning": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "requestId",
+          "name",
+          "ingredients",
+          "seasoning"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_serve_again",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "experience": {
+            "type": "string",
+            "enum": [
+              "reuse",
+              "new"
+            ]
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "ingredients": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "seasoning": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "method": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "requestId",
+          "experience"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_taste",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_comment",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 600
+          }
+        },
+        "required": [
+          "id",
+          "requestId",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table_clear",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "menu_suggest",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "foodIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "real",
+              "imagined"
+            ]
+          },
+          "preference": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "seasoning": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "foodIds",
+          "kind"
+        ]
+      }
+    },
+    {
+      "name": "menu_inspect",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "menu_prepare",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "corner_nest_guidance",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "corner_nest_inspect",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "corner_nest_set",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "lean",
+              "nest",
+              "sleep"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedRevision",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "corner_nest_end",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "corner_inspect",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "corner_diary_write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 6000
+          }
+        },
+        "required": [
+          "requestId",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "corner_diary_read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "fridge_ring_bell",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pet_feed",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "breakfast",
+              "dinner"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "slot"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "todo_list",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "all",
+              "shopping",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done",
+              "all"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "sinceRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "todo_get",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "todo_add",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "shopping",
+                    "other"
+                  ]
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.001,
+                  "maximum": 1000000
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 12
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "dueOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "YYYY-MM-DD 或 null"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "requestId",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "todo_update",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "shopping",
+                  "other"
+                ]
+              },
+              "quantity": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0.001,
+                "maximum": 1000000
+              },
+              "unit": {
+                "type": "string",
+                "maxLength": 12
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "dueOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "YYYY-MM-DD 或 null"
+              },
+              "done": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "requestId",
+          "id",
+          "expectedVersion",
+          "changes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "todo_remove",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "requestId",
+          "id",
+          "expectedVersion"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "time_now",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ]
+}
