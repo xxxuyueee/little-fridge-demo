@@ -6,9 +6,11 @@ import {CORNER_TOOLS,CORNER_INSTRUCTIONS} from './corner.mjs';
 import {PUSH_TOOLS,PUSH_INSTRUCTIONS} from './push.mjs';
 import {TODO_TOOLS,TODO_INSTRUCTIONS} from './todo.mjs';
 import {TIME_TOOLS} from './time-tool.mjs';
-const date='2026-12-11',groups=[['冰箱','store.mjs',TOOLS],['餐桌','dining.mjs',TABLE_TOOLS],['菜单','menu.mjs',MENU_TOOLS],['角落与窝窝','corner.mjs / nest.mjs',CORNER_TOOLS],['门铃与喂食','push.mjs',PUSH_TOOLS],['清单','todo.mjs',TODO_TOOLS],['时间','time-tool.mjs',TIME_TOOLS]];
+import {HEALTH_TOOLS} from './ios-bridge.mjs';
+const date='2026-12-11',groups=[['冰箱','store.mjs',TOOLS],['餐桌','dining.mjs',TABLE_TOOLS],['菜单','menu.mjs',MENU_TOOLS],['角落与窝窝','corner.mjs / nest.mjs',CORNER_TOOLS],['门铃与喂食','push.mjs',PUSH_TOOLS],['清单','todo.mjs',TODO_TOOLS],['时间','time-tool.mjs',TIME_TOOLS],['健康摘要','ios-bridge.mjs',HEALTH_TOOLS]];
 const instructions={FRIDGE_INSTRUCTIONS,TABLE_INSTRUCTIONS,MENU_INSTRUCTIONS,CORNER_INSTRUCTIONS,PUSH_INSTRUCTIONS,TODO_INSTRUCTIONS};
 const facts={
+ health_summary:'只读手机已上传的每日步数／睡眠摘要，默认 Irvine 今天；date 起始日期，days 1–7；只回摘要和同步时间，没有数据返回空数组，不实时读取手机，不调用模型。',
  fridge_inspect:'当前物品完整资料；area 可选 all/inside/outside，默认 all；附最近12条操作，不支持日期筛选。',
  fridge_store_food:'写库存记录，不自动购物；现实和想象分类；名字60、单位12、备注240字符。',
  fridge_take_food:'按ID拿走或吃掉数量，不能超过剩余；拿完移出当前库存。',
