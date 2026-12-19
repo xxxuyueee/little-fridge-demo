@@ -1,3 +1,4 @@
+import {createIOSBridge,HEALTH_TOOLS} from './ios-bridge.mjs';
 import {TIME_TOOLS,timeNow} from './time-tool.mjs';
 import {createTodoList,TODO_TOOLS,TODO_INSTRUCTIONS} from './todo.mjs';
 import {createPush,PUSH_TOOLS,PUSH_INSTRUCTIONS} from './push.mjs';
@@ -19,7 +20,7 @@ const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js'
 const tasteAssets={'/taste-lab.css':['taste-lab.css','text/css'],'/taste-lab.js':['taste-lab.js','text/javascript']};
 const hash = value => createHash('sha256').update(value).digest();
 const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
-const assets = {'/todo.css':['todo.css','text/css'],'/todo.js':['todo.js','text/javascript'],'/navigation.css':['navigation.css','text/css'],'/notifications.css':['notifications.css','text/css'],'/routines-ui.js':['routines-ui.js','text/javascript'],'/notifications.js':['notifications.js','text/javascript'],'/sw.js':['sw.js','text/javascript'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/haptics.css':['haptics.css','text/css'],'/haptics.js':['haptics.js','text/javascript'],'/note-policy.js':['note-policy.js','text/javascript'], '/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
+const assets = {'/ios.css':['ios.css','text/css'],'/ios.js':['ios.js','text/javascript'],'/todo.css':['todo.css','text/css'],'/todo.js':['todo.js','text/javascript'],'/navigation.css':['navigation.css','text/css'],'/notifications.css':['notifications.css','text/css'],'/routines-ui.js':['routines-ui.js','text/javascript'],'/notifications.js':['notifications.js','text/javascript'],'/sw.js':['sw.js','text/javascript'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/haptics.css':['haptics.css','text/css'],'/haptics.js':['haptics.js','text/javascript'],'/note-policy.js':['note-policy.js','text/javascript'], '/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
 export function configuration(env=process.env) {
   const config={secret:env.FRIDGE_MCP_SECRET||'',password:env.FRIDGE_WEB_PASSWORD||'',origin:env.FRIDGE_PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL||'',mode:env.FRIDGE_MODE||'persistent'};
   if(!['persistent','demo'].includes(config.mode))throw new Error('FRIDGE_MODE 只能是 persistent 或 demo');
@@ -28,7 +29,7 @@ export function configuration(env=process.env) {
   if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !['','/'].includes(url.pathname))throw new Error('FRIDGE_PUBLIC_ORIGIN 必须是 HTTPS 公网地址');
   config.origin=url.origin;return config;
 }
-export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),svgLab=createSvgLab(),menuPlanner=createMenuPlanner({store}),corner=createCorner(),weather=createWeather(),push=createPush({store}),todo=createTodoList()}) {
+export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),svgLab=createSvgLab(),menuPlanner=createMenuPlanner({store}),corner=createCorner(),weather=createWeather(),push=createPush({store}),todo=createTodoList(),ios=createIOSBridge({todo})}) {
   if(!demo && !config)throw new Error('Missing access configuration');
   const cookieKey=demo?randomBytes(32).toString('hex'):createHash('sha256').update(`fridge-session:${config.password}`).digest('hex');
   const sign=body=>createHmac('sha256',cookieKey).update(body).digest('base64url');
@@ -66,12 +67,19 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         const reply=result=>json(200,{jsonrpc:'2.0',id:message.id,result});
         if(message.method==='initialize')return reply({protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'our-little-fridge',version:'0.1.0'},instructions:(demoData?'这是共享体验版，状态仅保存在服务器内存，服务重启会恢复示例，请勿记录重要物品或私人信息。':'')+FRIDGE_INSTRUCTIONS+' '+TABLE_INSTRUCTIONS+' '+MENU_INSTRUCTIONS+' '+CORNER_INSTRUCTIONS+' '+PUSH_INSTRUCTIONS+' '+TODO_INSTRUCTIONS});
         if(message.method==='ping')return reply({});
-        if(message.method==='tools/list')return reply({tools:[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS,...CORNER_TOOLS,...PUSH_TOOLS,...TODO_TOOLS,...TIME_TOOLS]});
+        if(message.method==='tools/list')return reply({tools:[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS,...CORNER_TOOLS,...PUSH_TOOLS,...TODO_TOOLS,...TIME_TOOLS,...HEALTH_TOOLS]});
         if(message.method==='tools/call') {
-          try {const name=message.params?.name;let result;if(TIME_TOOLS.some(t=>t.name===name)){result=timeNow(message.params?.arguments);}else if(TODO_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存正式清单。');result=await todo.perform(name,message.params?.arguments,'agent');}else if(PUSH_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不发送正式通知。');result=await push.perform(name,message.params?.arguments,'agent');}else if(CORNER_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存私人日记。');result=await corner.perform(name,message.params?.arguments,'agent');}else if(MENU_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱不启用正式菜单生成。');result=await menuPlanner.perform(name,message.params?.arguments,'agent');}else if(TABLE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱暂不启用正式餐桌。');result=await diningTable.perform(name,message.params?.arguments,'agent');}else result=await store.perform(name,message.params?.arguments,'agent');if(!demoData&&store.persistent)void push.after(name,result);return reply({content:[{type:'text',text:typeof result==='string'?result:JSON.stringify(result)}],isError:false});}
+          try {const name=message.params?.name;let result;if(HEALTH_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不读取健康摘要。');result=await ios.inspect(message.params?.arguments);}else if(TIME_TOOLS.some(t=>t.name===name)){result=timeNow(message.params?.arguments);}else if(TODO_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存正式清单。');result=await todo.perform(name,message.params?.arguments,'agent');}else if(PUSH_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不发送正式通知。');result=await push.perform(name,message.params?.arguments,'agent');}else if(CORNER_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存私人日记。');result=await corner.perform(name,message.params?.arguments,'agent');}else if(MENU_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱不启用正式菜单生成。');result=await menuPlanner.perform(name,message.params?.arguments,'agent');}else if(TABLE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱暂不启用正式餐桌。');result=await diningTable.perform(name,message.params?.arguments,'agent');}else result=await store.perform(name,message.params?.arguments,'agent');if(!demoData&&store.persistent)void push.after(name,result);return reply({content:[{type:'text',text:typeof result==='string'?result:JSON.stringify(result)}],isError:false});}
           catch(error){return reply({content:[{type:'text',text:error.message}],isError:true});}
         }
         return json(200,{jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not found'}});
+      }
+      if(path.startsWith('/ios-connect/')){
+        if(demo||demoData||!store.persistent)return json(403,{error:'体验版不启用 iPhone 连接。'});
+        if(req.method!=='POST')return json(405,{error:'Use POST'});
+        const operation=path.slice('/ios-connect/'.length);if(!['todo/export','todo/import','health'].includes(operation))return json(404,{error:'没有这个连接操作。'});
+        const token=/^Bearer (lfios_[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization||'')?.[1]||'';
+        return json(200,await ios.run(token,operation,await body(req,50000)));
       }
       if((assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path]||cornerAssets[path])&&['GET','HEAD'].includes(req.method))return await staticFile(...(assets[path]||tasteAssets[path]||tableAssets[path]||svgAssets[path]||menuAssets[path]||cornerAssets[path]));
       if(path==='/login'&&req.method==='GET'){if(session(req)){res.writeHead(303,{Location:'/'});return res.end();}return await staticFile('login.html','text/html');}
@@ -87,12 +95,26 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         const value=Buffer.from(JSON.stringify({exp:now+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');
         res.setHeader('Set-Cookie',`__Host-fridge=${value}.${sign(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`);return json(200,{ok:true});
       }
-      if((path==='/'||path==='/todo'||path==='/todo/'||path==='/notifications'||path==='/notifications/'||path==='/haptics'||path==='/haptics/'||path==='/corner'||path==='/corner/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/'||path==='/svg-lab'||path==='/svg-lab/')&&['GET','HEAD'].includes(req.method)) {
+      if((path==='/'||path==='/ios/'||path==='/todo'||path==='/todo/'||path==='/notifications'||path==='/notifications/'||path==='/haptics'||path==='/haptics/'||path==='/corner'||path==='/corner/'||path==='/taste-lab'||path==='/taste-lab/'||path==='/table'||path==='/table/'||path==='/svg-lab'||path==='/svg-lab/')&&['GET','HEAD'].includes(req.method)) {
         if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
-        return await staticFile(path==='/'?'index.html':path.startsWith('/todo')?'todo.html':path.startsWith('/notifications')?'notifications.html':path.startsWith('/haptics')?'haptics.html':path.startsWith('/corner')?'corner.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
+        return await staticFile(path==='/'?'index.html':path==='/ios/'?'ios.html':path.startsWith('/todo')?'todo.html':path.startsWith('/notifications')?'notifications.html':path.startsWith('/haptics')?'haptics.html':path.startsWith('/corner')?'corner.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
+      }
+      if(path==='/ios/guide'&&req.method==='GET'){
+        if(!session(req))return json(401,{error:'先开门。'});
+        const guide=await readFile(new URL('IOS-SHORTCUTS.md',import.meta.url),'utf8');res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});return res.end(guide);
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
+        if(path.startsWith('/api/ios/')){
+          if(demo||demoData||!store.persistent)return json(403,{error:'体验版不启用 iPhone 连接。'});
+          if(path==='/api/ios/connections'&&req.method==='GET')return json(200,await ios.list());
+          if(req.method==='POST'){
+            if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+            if(path==='/api/ios/create')return json(200,await ios.issue(await body(req,2048)));
+            if(path==='/api/ios/revoke')return json(200,await ios.revoke(await body(req,2048)));
+          }
+          return json(404,{error:'没有这个连接入口。'});
+        }
         if(path.startsWith('/api/todo/')){
           if(demo||demoData||!store.persistent)return json(403,{error:'体验版不保存正式清单。'});
           const query=new URL(req.url,'http://local').searchParams;
