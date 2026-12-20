@@ -1,3 +1,4 @@
+import {createPlaid,FINANCE_TOOLS} from './plaid.mjs';
 import {createIOSBridge,HEALTH_TOOLS} from './ios-bridge.mjs';
 import {TIME_TOOLS,timeNow} from './time-tool.mjs';
 import {createTodoList,TODO_TOOLS,TODO_INSTRUCTIONS} from './todo.mjs';
@@ -20,7 +21,7 @@ const tableAssets={'/table.css':['table.css','text/css'],'/table.js':['table.js'
 const tasteAssets={'/taste-lab.css':['taste-lab.css','text/css'],'/taste-lab.js':['taste-lab.js','text/javascript']};
 const hash = value => createHash('sha256').update(value).digest();
 const equal=(a,b)=>timingSafeEqual(hash(a),hash(b));
-const assets = {'/ios.css':['ios.css','text/css'],'/ios.js':['ios.js','text/javascript'],'/todo.css':['todo.css','text/css'],'/todo.js':['todo.js','text/javascript'],'/navigation.css':['navigation.css','text/css'],'/notifications.css':['notifications.css','text/css'],'/routines-ui.js':['routines-ui.js','text/javascript'],'/notifications.js':['notifications.js','text/javascript'],'/sw.js':['sw.js','text/javascript'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/haptics.css':['haptics.css','text/css'],'/haptics.js':['haptics.js','text/javascript'],'/note-policy.js':['note-policy.js','text/javascript'], '/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
+const assets = {'/finance.js':['finance.js','text/javascript'],'/finance-oauth.js':['finance-oauth.js','text/javascript'],'/finance.css':['finance.css','text/css'],'/ios.css':['ios.css','text/css'],'/ios.js':['ios.js','text/javascript'],'/todo.css':['todo.css','text/css'],'/todo.js':['todo.js','text/javascript'],'/navigation.css':['navigation.css','text/css'],'/notifications.css':['notifications.css','text/css'],'/routines-ui.js':['routines-ui.js','text/javascript'],'/notifications.js':['notifications.js','text/javascript'],'/sw.js':['sw.js','text/javascript'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/haptics.css':['haptics.css','text/css'],'/haptics.js':['haptics.js','text/javascript'],'/note-policy.js':['note-policy.js','text/javascript'], '/fonts/yue-hand-v1.woff2':['fonts/yue-hand-v1.woff2','font/woff2'], '/fonts/jian-hand-v1.woff2':['fonts/jian-hand-v1.woff2','font/woff2'], '/backup-ui.js':['backup-ui.js','text/javascript'], '/logo.png':['logo.png','image/png'], '/app.js':['app.js','text/javascript'], '/style.css':['style.css','text/css'], '/icons.js':['icons.js','text/javascript'], '/login.js':['login.js','text/javascript']};
 export function configuration(env=process.env) {
   const config={secret:env.FRIDGE_MCP_SECRET||'',password:env.FRIDGE_WEB_PASSWORD||'',origin:env.FRIDGE_PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL||'',mode:env.FRIDGE_MODE||'persistent'};
   if(!['persistent','demo'].includes(config.mode))throw new Error('FRIDGE_MODE 只能是 persistent 或 demo');
@@ -29,7 +30,7 @@ export function configuration(env=process.env) {
   if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !['','/'].includes(url.pathname))throw new Error('FRIDGE_PUBLIC_ORIGIN 必须是 HTTPS 公网地址');
   config.origin=url.origin;return config;
 }
-export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),svgLab=createSvgLab(),menuPlanner=createMenuPlanner({store}),corner=createCorner(),weather=createWeather(),push=createPush({store}),todo=createTodoList(),ios=createIOSBridge({todo})}) {
+export function createFridgeServer({store,config,demo=false,demoData=false,tasteLab=createTasteLab(),diningTable=createDiningTable(),svgLab=createSvgLab(),menuPlanner=createMenuPlanner({store}),corner=createCorner(),weather=createWeather(),push=createPush({store}),todo=createTodoList(),ios=createIOSBridge({todo}),finance=createPlaid({origin:config?.origin})}) {
   if(!demo && !config)throw new Error('Missing access configuration');
   const cookieKey=demo?randomBytes(32).toString('hex'):createHash('sha256').update(`fridge-session:${config.password}`).digest('hex');
   const sign=body=>createHmac('sha256',cookieKey).update(body).digest('base64url');
@@ -67,12 +68,19 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         const reply=result=>json(200,{jsonrpc:'2.0',id:message.id,result});
         if(message.method==='initialize')return reply({protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'our-little-fridge',version:'0.1.0'},instructions:(demoData?'这是共享体验版，状态仅保存在服务器内存，服务重启会恢复示例，请勿记录重要物品或私人信息。':'')+FRIDGE_INSTRUCTIONS+' '+TABLE_INSTRUCTIONS+' '+MENU_INSTRUCTIONS+' '+CORNER_INSTRUCTIONS+' '+PUSH_INSTRUCTIONS+' '+TODO_INSTRUCTIONS});
         if(message.method==='ping')return reply({});
-        if(message.method==='tools/list')return reply({tools:[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS,...CORNER_TOOLS,...PUSH_TOOLS,...TODO_TOOLS,...TIME_TOOLS,...HEALTH_TOOLS]});
+        if(message.method==='tools/list')return reply({tools:[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS,...CORNER_TOOLS,...PUSH_TOOLS,...TODO_TOOLS,...TIME_TOOLS,...HEALTH_TOOLS,...FINANCE_TOOLS]});
         if(message.method==='tools/call') {
-          try {const name=message.params?.name;let result;if(HEALTH_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不读取健康摘要。');result=await ios.inspect(message.params?.arguments);}else if(TIME_TOOLS.some(t=>t.name===name)){result=timeNow(message.params?.arguments);}else if(TODO_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存正式清单。');result=await todo.perform(name,message.params?.arguments,'agent');}else if(PUSH_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不发送正式通知。');result=await push.perform(name,message.params?.arguments,'agent');}else if(CORNER_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存私人日记。');result=await corner.perform(name,message.params?.arguments,'agent');}else if(MENU_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱不启用正式菜单生成。');result=await menuPlanner.perform(name,message.params?.arguments,'agent');}else if(TABLE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱暂不启用正式餐桌。');result=await diningTable.perform(name,message.params?.arguments,'agent');}else result=await store.perform(name,message.params?.arguments,'agent');if(!demoData&&store.persistent)void push.after(name,result);return reply({content:[{type:'text',text:typeof result==='string'?result:JSON.stringify(result)}],isError:false});}
+          try {const name=message.params?.name;let result;if(FINANCE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不读取银行资料。');result=await finance.inspect(name,message.params?.arguments);}else if(HEALTH_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不读取健康摘要。');result=await ios.inspect(message.params?.arguments);}else if(TIME_TOOLS.some(t=>t.name===name)){result=timeNow(message.params?.arguments);}else if(TODO_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存正式清单。');result=await todo.perform(name,message.params?.arguments,'agent');}else if(PUSH_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不发送正式通知。');result=await push.perform(name,message.params?.arguments,'agent');}else if(CORNER_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验版不保存私人日记。');result=await corner.perform(name,message.params?.arguments,'agent');}else if(MENU_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱不启用正式菜单生成。');result=await menuPlanner.perform(name,message.params?.arguments,'agent');}else if(TABLE_TOOLS.some(t=>t.name===name)){if(demoData||!store.persistent)throw new Error('体验冰箱暂不启用正式餐桌。');result=await diningTable.perform(name,message.params?.arguments,'agent');}else result=await store.perform(name,message.params?.arguments,'agent');if(!demoData&&store.persistent)void push.after(name,result);return reply({content:[{type:'text',text:typeof result==='string'?result:JSON.stringify(result)}],isError:false});}
           catch(error){return reply({content:[{type:'text',text:error.message}],isError:true});}
         }
         return json(200,{jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not found'}});
+      }
+      if(path==='/finance/oauth'&&req.method==='GET')return await staticFile('finance-oauth.html','text/html');
+      if(path==='/finance/'&&['GET','HEAD'].includes(req.method)){
+        if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
+        const nonce=randomBytes(16).toString('base64');
+        res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self' 'nonce-${nonce}' https://cdn.plaid.com/link/v2/stable/link-initialize.js; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://production.plaid.com https://sandbox.plaid.com; frame-src https://cdn.plaid.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
+        const html=(await readFile(new URL('public/finance.html',import.meta.url),'utf8')).replaceAll('PLAID_PAGE_NONCE',nonce);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(req.method==='HEAD'?undefined:html);
       }
       if(path.startsWith('/ios-connect/')){
         if(demo||demoData||!store.persistent)return json(403,{error:'体验版不启用 iPhone 连接。'});
@@ -99,12 +107,34 @@ export function createFridgeServer({store,config,demo=false,demoData=false,taste
         if(!session(req)){res.writeHead(303,{Location:'/login'});return res.end();}
         return await staticFile(path==='/'?'index.html':path==='/ios/'?'ios.html':path.startsWith('/todo')?'todo.html':path.startsWith('/notifications')?'notifications.html':path.startsWith('/haptics')?'haptics.html':path.startsWith('/corner')?'corner.html':path.startsWith('/table')?'table.html':path.startsWith('/svg-lab')?'svg-lab.html':'taste-lab.html','text/html');
       }
-      if(path==='/ios/guide'&&req.method==='GET'){
+      if((path==='/ios/guide'||path==='/finance/guide')&&req.method==='GET'){
         if(!session(req))return json(401,{error:'先开门。'});
-        const guide=await readFile(new URL('IOS-SHORTCUTS.md',import.meta.url),'utf8');res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});return res.end(guide);
+        const guide=await readFile(new URL(path==='/ios/guide'?'IOS-SHORTCUTS.md':'PLAID.md',import.meta.url),'utf8');res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});return res.end(guide);
       }
       if(path.startsWith('/api/')) {
         if(!session(req))return json(401,{error:'先开门。'});
+        if(path.startsWith('/api/finance/')){
+          if(demo||demoData||!store.persistent)return json(403,{error:'体验版不启用银行连接。'});
+          if(req.method==='GET'){
+            if(path==='/api/finance/config')return json(200,await finance.config());
+            if(path==='/api/finance/flow')return json(200,await finance.flow());
+            if(path==='/api/finance/summary')return json(200,await finance.inspect('finance_summary'));
+            if(path==='/api/finance/transactions'){
+              const args={};for(const [k,v]of new URL(req.url,'http://local').searchParams){if(Object.hasOwn(args,k))return json(400,{error:'交易筛选条件不对。'});args[k]=['offset','limit'].includes(k)?(v.trim()?Number(v):NaN):v;}
+              return json(200,await finance.inspect('finance_transactions',args));
+            }
+          }
+          if(req.method==='POST'){
+            if(!sameOrigin())return json(403,{error:'请回到冰箱网页操作。'});
+            const data=await body(req,4096);
+            if(path==='/api/finance/link')return json(200,await finance.link(data));
+            if(path==='/api/finance/exchange')return json(200,await finance.exchange(data));
+            if(path==='/api/finance/updated')return json(200,await finance.updated(data));
+            if(path==='/api/finance/sync'){if(!data||Array.isArray(data)||Object.keys(data).length)return json(400,{error:'同步不需要额外字段。'});return json(200,await finance.sync());}
+            if(path==='/api/finance/disconnect')return json(200,await finance.disconnect(data));
+          }
+          return json(404,{error:'没有这个银行入口。'});
+        }
         if(path.startsWith('/api/ios/')){
           if(demo||demoData||!store.persistent)return json(403,{error:'体验版不启用 iPhone 连接。'});
           if(path==='/api/ios/connections'&&req.method==='GET')return json(200,await ios.list());

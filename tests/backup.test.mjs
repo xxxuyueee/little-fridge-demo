@@ -1,3 +1,4 @@
+import {FINANCE_TOOLS} from '../plaid.mjs';
 import {HEALTH_TOOLS} from '../ios-bridge.mjs';
 import {TIME_TOOLS} from '../time-tool.mjs';
 import {TODO_TOOLS} from '../todo.mjs';
@@ -105,7 +106,7 @@ test('migration over HTTP preserves the old MCP secret, tools, owner session and
  const checked=await (await app.post('/api/import/validate',{backup:raw},app.headers)).json();assert.equal(checked.counts.events,original.events.length);
  const imported=await app.post('/api/import',{backup:raw,sha256:checked.sha256,expectedRevision:checked.targetRevision},app.headers);assert.equal(imported.status,200);
  assert.deepEqual(target.snapshot(),original);
- const toolsBefore=(await app.rpc('tools/list',{})).result.tools;assert.deepEqual(toolsBefore.map(t=>t.name),[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS,...CORNER_TOOLS,...PUSH_TOOLS,...TODO_TOOLS,...TIME_TOOLS,...HEALTH_TOOLS].map(t=>t.name));
+ const toolsBefore=(await app.rpc('tools/list',{})).result.tools;assert.deepEqual(toolsBefore.map(t=>t.name),[...TOOLS,...TABLE_TOOLS,...MENU_TOOLS,...CORNER_TOOLS,...PUSH_TOOLS,...TODO_TOOLS,...TIME_TOOLS,...HEALTH_TOOLS,...FINANCE_TOOLS].map(t=>t.name));
  const downloaded=await fetch(app.base+'/api/backup',{headers:{cookie:oldCookie}});assert.equal(downloaded.status,200);assert.match(downloaded.headers.get('content-disposition'),/attachment; filename=/);
  assert.deepEqual(parseBackup(await downloaded.json()).state,original);
  app.server.closeAllConnections();await new Promise(resolve=>app.server.close(resolve));

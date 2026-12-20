@@ -6,10 +6,13 @@ import {CORNER_TOOLS,CORNER_INSTRUCTIONS} from './corner.mjs';
 import {PUSH_TOOLS,PUSH_INSTRUCTIONS} from './push.mjs';
 import {TODO_TOOLS,TODO_INSTRUCTIONS} from './todo.mjs';
 import {TIME_TOOLS} from './time-tool.mjs';
+import {FINANCE_TOOLS} from './plaid.mjs';
 import {HEALTH_TOOLS} from './ios-bridge.mjs';
-const date='2026-12-11',groups=[['冰箱','store.mjs',TOOLS],['餐桌','dining.mjs',TABLE_TOOLS],['菜单','menu.mjs',MENU_TOOLS],['角落与窝窝','corner.mjs / nest.mjs',CORNER_TOOLS],['门铃与喂食','push.mjs',PUSH_TOOLS],['清单','todo.mjs',TODO_TOOLS],['时间','time-tool.mjs',TIME_TOOLS],['健康摘要','ios-bridge.mjs',HEALTH_TOOLS]];
+const date='2026-12-11',groups=[['冰箱','store.mjs',TOOLS],['餐桌','dining.mjs',TABLE_TOOLS],['菜单','menu.mjs',MENU_TOOLS],['角落与窝窝','corner.mjs / nest.mjs',CORNER_TOOLS],['门铃与喂食','push.mjs',PUSH_TOOLS],['清单','todo.mjs',TODO_TOOLS],['时间','time-tool.mjs',TIME_TOOLS],['健康摘要','ios-bridge.mjs',HEALTH_TOOLS],['生活账本','plaid.mjs',FINANCE_TOOLS]];
 const instructions={FRIDGE_INSTRUCTIONS,TABLE_INSTRUCTIONS,MENU_INSTRUCTIONS,CORNER_INSTRUCTIONS,PUSH_INSTRUCTIONS,TODO_INSTRUCTIONS};
 const facts={
+ finance_summary:'仅最近30个Irvine日历日已同步缓存，按币种分开，待入账单列；正数流出含转账和还款，不等同消费；不调用Plaid或模型。',
+ finance_transactions:'query搜商户/名称，offset分页，默认10条最多30条；pending all/posted/pending；仅30天缓存，不自动联网同步。',
  health_summary:'只读手机已上传的每日步数／睡眠摘要，默认 Irvine 今天；date 起始日期，days 1–7；只回摘要和同步时间，没有数据返回空数组，不实时读取手机，不调用模型。',
  fridge_inspect:'当前物品完整资料；area 可选 all/inside/outside，默认 all；附最近12条操作，不支持日期筛选。',
  fridge_store_food:'写库存记录，不自动购物；现实和想象分类；名字60、单位12、备注240字符。',

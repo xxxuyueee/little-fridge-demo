@@ -1,3 +1,4 @@
+import {FINANCE_TOOLS} from '../plaid.mjs';
 import {HEALTH_TOOLS} from '../ios-bridge.mjs';
 import {TIME_TOOLS} from '../time-tool.mjs';
 import {TODO_TOOLS} from '../todo.mjs';
@@ -82,7 +83,7 @@ test('authenticated MCP and human API operate on one shared store; public reques
  assert.equal((await post('/mcp',{})).status,401);assert.equal((await post('/mcp',{},{cookie})).status,401);
  const rpc=async(method,params)=>{const response=await post('/mcp',{jsonrpc:'2.0',id:31,method,params},{authorization:`Bearer ${config.secret}`});assert.equal(response.status,200);return response.json();};
  assert.equal((await rpc('initialize',{})).result.serverInfo.name,'our-little-fridge');
- assert.equal((await rpc('tools/list',{})).result.tools.length,TOOLS.length+TABLE_TOOLS.length+MENU_TOOLS.length+CORNER_TOOLS.length+PUSH_TOOLS.length+TODO_TOOLS.length+TIME_TOOLS.length+HEALTH_TOOLS.length);
+ assert.equal((await rpc('tools/list',{})).result.tools.length,TOOLS.length+TABLE_TOOLS.length+MENU_TOOLS.length+CORNER_TOOLS.length+PUSH_TOOLS.length+TODO_TOOLS.length+TIME_TOOLS.length+HEALTH_TOOLS.length+FINANCE_TOOLS.length);
  assert.equal((await rpc('tools/call',{name:'fridge_store_food',arguments:food})).result.isError,false);
  const humanState=await (await fetch(base+'/api/state',{headers:{cookie}})).json();assert.equal(humanState.foods[0].name,food.name);assert.equal(humanState.events[0].actor,'agent');
  const humanAction=await post('/api/action',{tool:'fridge_place_magnet',args:{label:'hello',text:'欢迎回家',style:'note'}},{cookie,origin:config.origin});assert.equal(humanAction.status,200);
